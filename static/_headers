@@ -1,0 +1,7 @@
+# Cloudflare Pages response headers (GitHub Pages ignores this file and serves it as a plain
+# file, which is harmless). The Content-Security-Policy is set by a <meta> tag in each HTML
+# page, so that it applies on both hosts and never reaches the PDFs.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN

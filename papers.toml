@@ -1,0 +1,125 @@
+# The manifest of the Papers site.
+#
+# Adding a paper takes two steps:
+#   1. git submodule add https://github.com/BedrockInstitute/<Repo> repos/<Repo>
+#   2. append one [[paper]] table below.
+# Then run `python3 build.py --check` and `python3 build.py`.
+#
+# Fields of a [[paper]] table:
+#   slug       required; lowercase letters, digits and hyphens. The page is /<slug>/ (English)
+#              and /zh/<slug>/ (Chinese); the PDFs are /<slug>/<slug>.<lang>.pdf.
+#   date       required; the date printed on the paper (a TOML date, no quotes).
+#   authors    required; as printed on the paper.
+#   repo       required; the public GitHub repository of the paper.
+#   submodule  required; the submodule path, normally repos/<Repo>.
+#   title      required; one string per language (en, zh). At least one.
+#   abstract   required; one string per language. Blank lines separate paragraphs. Inline HTML
+#              is allowed from a small list (i, em, b, strong, sub, sup, code, a, br, span); a
+#              paragraph that starts with <div class="math"> is a displayed formula.
+#   pdf        required; a path inside the submodule per language. Every path must be a
+#              committed PDF, or `build.py --check` fails.
+#   bibtex     optional; a path inside the submodule.
+#   aixiv      optional; the aiXiv identifier, e.g. "2611.03170".
+#   palomar    optional; the URL of the Palomar registry entry.
+#   license    optional; [paper.license] with name and url, for the paper's text.
+#   links      optional; extra links, each { url, en, zh }.
+#   history    optional; the paper's version record, one [[paper.history]] per event, each with a
+#              date and a text per language (same inline HTML as an abstract). It is listed on
+#              the paper's page, newest first; the front page shows the latest date and sorts by it.
+#
+# Only public repositories belong here. The private research repository is never a
+# submodule and is never linked.
+
+[site]
+base_url = "https://papers.bedrock.institute"
+languages = ["en", "zh"]          # the first one is served at /, the others at /<lang>/
+publisher = "Bedrock Institute"
+since = 2026                      # first year in the copyright line
+source = "https://github.com/BedrockInstitute/Papers"
+textbook = "https://textbook.bedrock.institute"
+
+[site.title]
+en = "Bedrock Institute Papers"
+zh = "Bedrock Institute 论文"
+
+[site.tagline]
+en = "Papers in set theory, with their formalizations."
+zh = "集合论论文及其形式化．"
+
+# ---------------------------------------------------------------------------------------
+
+[[paper]]
+slug = "dest-inconsistency"
+date = 2026-11-18
+authors = ["Peter Zhang"]
+repo = "https://github.com/BedrockInstitute/DESTInconsistency"
+submodule = "repos/DESTInconsistency"
+bibtex = "CITATION.bib"
+aixiv = "2611.03170"
+# palomar = "https://palomar-registry.org/..."   # fill in the entry URL once known
+
+[paper.title]
+en = "Weak double extension set theory is inconsistent"
+zh = "弱双面外延集合论不一致"
+
+[paper.pdf]
+en = "pdf/dest-inconsistency.en.pdf"
+zh = "pdf/dest-inconsistency.zh.pdf"
+
+[paper.license]
+name = "CC BY-NC-SA 4.0"
+url = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+
+[[paper.history]]
+date = 2026-11-18
+en = "Paper, Agda and Lean 4 code published."
+zh = "论文与 Agda、Lean 4 代码公开．"
+
+[[paper.history]]
+date = 2026-11-19
+en = "Proof restructured; a variant without classical logic is formalized as additional code."
+zh = "证明重新组织；不用经典逻辑的证明变体作为附加代码形式化．"
+
+[[paper.history]]
+date = 2026-11-28
+en = "On aiXiv as 2611.03170."
+zh = "发表于 aiXiv，编号 2611.03170．"
+
+[paper.abstract]
+en = """
+We prove that Kisielewicz’s weak double extension set theory DEST is inconsistent: already two \
+of its axioms, mixed extensionality and comprehension, contradict each other. DEST has two \
+membership relations, ∈ and ε; it interprets ZF, and its consistency was an open problem.
+
+Holmes showed, using the regularity axiom, that the ordinals of the two relations differ: with \
+the relations suitably named, every ε-ordinal is an ∈-ordinal, and the object \
+Ord = {<i>x</i> | <i>x</i> is an ordinal} is an ∈-ordinal but not an ε-ordinal. We show first \
+that comprehension alone refutes such an asymmetry, in intuitionistic logic. Assume this \
+asymmetry. If <i>V</i> is the universal set and Θ(<i>z</i>) says that <i>z</i> omits some \
+ordinal, then the object
+
+<div class="math"><i>A</i> = { <i>z</i> | <i>z</i> = <i>V</i> ∨ ord(<i>z</i>) ∨ (<i>V</i> ∈ <i>z</i> ∧ (<i>z</i> ∈ <i>z</i> ⊕ Θ(<i>z</i>))) }</div>
+
+satisfies <i>A</i> ∈ <i>A</i> ↔ <i>A</i> ∉ <i>A</i>, and the same argument refutes every formula \
+that is asymmetric in this way. We then derive the asymmetry of the ordinals, up to exchanging \
+the two relations, from mixed extensionality and comprehension without the regularity axiom; \
+this is the only use of classical logic. Both parts are formalized in Agda and in Lean 4; a \
+variant of the proof that uses no classical logic is formalized as additional code.
+"""
+zh = """
+我们证明了 Kisielewicz 的弱双面外延集合论（weak double extension set theory）DEST 不一致：\
+仅混合外延性（mixed extensionality）与概括（comprehension）这两条公理就已互相矛盾．DEST 含有 \
+∈ 与 ε 两种成员关系，可以解释 ZF，其一致性此前一直是开放问题．
+
+Holmes 借助均质性（regularity）公理证明了两种关系下的序数并不相同：适当命名两种关系后，每个 \
+ε-序数都是 ∈-序数，而对象 Ord = {<i>x</i> | <i>x</i> 是序数} 是 ∈-序数，却不是 ε-序数．\
+我们首先证明了单凭概括就能驳倒这种不对称（asymmetry），而且这一证明在直觉主义逻辑中成立．\
+假设序数具有上述不对称．令 <i>V</i> 为全集，Θ(<i>z</i>) 表示「<i>z</i> 漏掉了某个序数」，则对象
+
+<div class="math"><i>A</i> = { <i>z</i> | <i>z</i> = <i>V</i> ∨ ord(<i>z</i>) ∨ (<i>V</i> ∈ <i>z</i> ∧ (<i>z</i> ∈ <i>z</i> ⊕ Θ(<i>z</i>))) }</div>
+
+满足 <i>A</i> ∈ <i>A</i> ↔ <i>A</i> ∉ <i>A</i>；同一论证可以驳倒一切在这个意义下不对称的公式．\
+接着，我们不用均质性公理，仅用混合外延性与概括推出了序数的不对称．这一不对称的方向可能与 \
+Holmes 的相反．全文只有这一步用到经典逻辑．两部分都已用 Agda 和 Lean 4 形式化．另有一个不用\
+经典逻辑的证明变体，作为附加代码形式化．
+"""

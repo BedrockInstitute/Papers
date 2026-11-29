@@ -1,0 +1,6 @@
+# Public paper repositories only. Never add the private research repository.
+# Add a paper with: git submodule add -b main https://github.com/BedrockInstitute/<Repo>.git repos/<Repo>
+[submodule "repos/DESTInconsistency"]
+	path = repos/DESTInconsistency
+	url = https://github.com/BedrockInstitute/DESTInconsistency.git
+	branch = main

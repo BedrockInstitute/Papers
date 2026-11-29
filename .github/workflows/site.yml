@@ -1,0 +1,127 @@
+name: site
+
+# Build the Papers site from papers.toml and the committed pdf/ of each paper submodule,
+# then deploy it to GitHub Pages and, when enabled, to Cloudflare Pages.
+#
+# No TeX runs here: each paper repository commits its own PDFs, and the site takes them
+# from the submodule commit recorded in this repository.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"   # weekly external link check (Mondays 04:17 UTC)
+
+permissions:
+  contents: read
+
+# Repositories that must never be listed or added as submodules (owner/name, comma-separated).
+# Kept in a repository variable so that this public file does not name them.
+env:
+  PAPERS_PRIVATE_REPOS: ${{ vars.PAPERS_PRIVATE_REPOS }}
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Fails when a manifest entry has no PDF, a PDF is missing or uncommitted in its paper
+  # repository, a submodule is not in .gitmodules, or a private repository is listed.
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check the manifest and the PDFs
+        run: python3 build.py --check
+
+  build:
+    needs: manifest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: python3 build.py --out _site
+      - name: Check internal links
+        run: python3 check_links.py _site --base-url https://papers.bedrock.institute
+      - name: Upload the GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - name: Upload the site for Cloudflare
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: _site
+          include-hidden-files: true
+          retention-days: 1
+
+  pages:
+    needs: build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+        with:
+          enablement: true
+      - id: deployment
+        uses: actions/deploy-pages@v5
+
+  # Optional: runs only when the repository variable CLOUDFLARE_DEPLOY is "true" and the
+  # secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are available (the organization
+  # secrets used by the textbook work). The Pages project "papers" must exist first.
+  cloudflare:
+    needs: build
+    if: >-
+      vars.CLOUDFLARE_DEPLOY == 'true' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: cloudflare
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: site
+          path: _site
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "3.90.0"
+          command: pages deploy _site --project-name=papers --branch=main --commit-dirty=true
+
+  # Weekly and on demand: fetch every external link. Not part of deployment.
+  external-links:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python3 build.py --out _site
+      - run: python3 check_links.py _site --external

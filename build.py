@@ -1,0 +1,614 @@
+#!/usr/bin/env python3
+"""Build the Papers site from papers.toml.
+
+Usage:
+    python3 build.py --check            validate the manifest and the PDFs, build nothing
+    python3 build.py [--out _site]      validate, then build the site into --out
+
+Standard library only; Python 3.11 or later (tomllib). Every internal link in the output is
+relative, so the same build serves https://papers.bedrock.institute/ and the GitHub Pages
+mirror under /Papers/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import html
+import posixpath
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11
+    sys.exit("build.py needs Python 3.11 or later (for tomllib); try python3.11 build.py")
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+STATIC = ROOT / "static"
+
+# Repositories that must never appear in the manifest or in .gitmodules.  The list is kept
+# out of this public repository: set PAPERS_PRIVATE_REPOS (comma-separated owner/name) in CI.
+PRIVATE_REPOS = {r.strip() for r in os.environ.get("PAPERS_PRIVATE_REPOS", "").split(",") if r.strip()}
+
+SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+ALLOWED_TAGS = {"i", "em", "b", "strong", "sub", "sup", "code", "a", "br", "span", "div"}
+
+T = {
+    "en": {
+        "papers": "Papers",
+        "textbook": "Textbook",
+        "lang_name": "English",
+        "stop": ".",
+        "html_lang": "en",
+        "abstract": "Abstract",
+        "read": "Read",
+        "links": "Links",
+        "pdf": "PDF",
+        "code": "Code and formalization",
+        "aixiv": "aiXiv",
+        "palomar": "Palomar registry",
+        "bibtex": "BibTeX",
+        "version": "These files are taken from commit {commit} of the repository.",
+        "license": "The paper is licensed under {license}.",
+        "history": "History",
+        "updated": "updated {date}",
+        "no_abstract": "The abstract is available in {other}.",
+        "site_license": (
+            "Text on this site: CC BY-NC-SA 4.0. Site code: Apache-2.0. "
+            "Each paper keeps the licence stated in its repository."
+        ),
+        "source": "Source of this site",
+        "not_found": "Page not found",
+        "not_found_body": "There is no page at this address.",
+        "back": "Go to the list of papers",
+    },
+    "zh": {
+        "papers": "论文",
+        "textbook": "教科书",
+        "lang_name": "中文",
+        "stop": "．",
+        "html_lang": "zh-Hans",
+        "abstract": "摘要",
+        "read": "阅读",
+        "links": "链接",
+        "pdf": "PDF",
+        "code": "代码与形式化",
+        "aixiv": "aiXiv",
+        "palomar": "Palomar 登记",
+        "bibtex": "BibTeX",
+        "version": "这些文件取自仓库的提交 {commit}．",
+        "license": "论文的许可为 {license}．",
+        "history": "版本记录",
+        "updated": "{date}更新",
+        "no_abstract": "摘要有{other}版．",
+        "site_license": "本站文字采用 CC BY-NC-SA 4.0，站点代码采用 Apache-2.0；各论文的许可以其仓库所述为准．",
+        "source": "本站源码",
+        "not_found": "找不到页面",
+        "not_found_body": "这个地址没有页面．",
+        "back": "回到论文列表",
+    },
+}
+PDF_LANG_LABEL = {"en": {"en": "English", "zh": "Chinese"}, "zh": {"en": "英文", "zh": "中文"}}
+
+
+# ---------------------------------------------------------------------------------------
+# Loading and validation
+
+
+def load(path: Path) -> dict:
+    with path.open("rb") as f:
+        return tomllib.load(f)
+
+
+class _TagCollector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.problems: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag not in ALLOWED_TAGS:
+            self.problems.append(f"tag <{tag}> is not allowed")
+        if tag == "a" and not re.match(r"^https?://", a.get("href") or ""):
+            self.problems.append("<a> needs an absolute http(s) href")
+        if tag == "div" and a.get("class") != "math":
+            self.problems.append('<div> is allowed only as <div class="math">')
+        for k in a:
+            if k.startswith("on") or k == "style":
+                self.problems.append(f"attribute {k} is not allowed")
+
+
+def check_fragment(text: str, where: str, errors: list[str]) -> None:
+    p = _TagCollector()
+    p.feed(text)
+    p.close()
+    errors.extend(f"{where}: {msg}" for msg in p.problems)
+
+
+def git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+
+
+def gitmodules() -> dict[str, str]:
+    """Map submodule path -> url, read from .gitmodules."""
+    f = ROOT / ".gitmodules"
+    if not f.exists():
+        return {}
+    r = git("config", "-f", str(f), "--get-regexp", r"^submodule\..*\.(path|url)$", cwd=ROOT)
+    names: dict[str, dict[str, str]] = {}
+    for line in r.stdout.splitlines():
+        key, _, value = line.partition(" ")
+        name, _, field = key[len("submodule."):].rpartition(".")
+        names.setdefault(name, {})[field] = value
+    return {v["path"]: v.get("url", "") for v in names.values() if "path" in v}
+
+
+def repo_slug(url: str) -> str:
+    m = re.match(r"^https://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return m.group(1) if m else ""
+
+
+def validate(cfg: dict) -> list[str]:
+    errors: list[str] = []
+    site = cfg.get("site", {})
+    langs = site.get("languages", [])
+    if not langs or any(l not in T for l in langs):
+        errors.append(f"site.languages must be a non-empty subset of {sorted(T)}")
+    for key in ("base_url", "publisher", "title"):
+        if key not in site:
+            errors.append(f"site.{key} is missing")
+
+    cname = STATIC / "CNAME"
+    domain = re.sub(r"^https?://", "", site.get("base_url", "")).split("/")[0]
+    if not cname.exists() or cname.read_text().strip() != domain:
+        errors.append(f"static/CNAME must contain exactly {domain!r}, the host of site.base_url")
+
+    modules = gitmodules()
+    for path, url in modules.items():
+        if repo_slug(url) in PRIVATE_REPOS:
+            errors.append(f".gitmodules: {path} points at the private repository {url}")
+
+    papers = cfg.get("paper", [])
+    if not papers:
+        errors.append("papers.toml has no [[paper]] entries")
+    seen: set[str] = set()
+    for i, p in enumerate(papers):
+        slug = p.get("slug", "")
+        where = f"paper[{i}] ({slug or 'no slug'})"
+        if not SLUG_RE.match(slug):
+            errors.append(f"{where}: slug must be lowercase letters, digits and hyphens")
+        if slug in seen:
+            errors.append(f"{where}: duplicate slug")
+        seen.add(slug)
+        for key in ("date", "authors", "repo", "submodule", "title", "abstract", "pdf"):
+            if key not in p:
+                errors.append(f"{where}: {key} is missing")
+        if "date" in p and not isinstance(p["date"], dt.date):
+            errors.append(f"{where}: date must be a TOML date such as 2026-11-18, without quotes")
+        for key in ("title", "abstract", "pdf"):
+            v = p.get(key, {})
+            if not isinstance(v, dict) or not v:
+                errors.append(f"{where}: {key} needs at least one language")
+            elif bad := [l for l in v if l not in langs]:
+                errors.append(f"{where}: {key} has languages {bad} not in site.languages")
+        for l, text in p.get("abstract", {}).items():
+            check_fragment(text, f"{where}: abstract.{l}", errors)
+        for j, h in enumerate(p.get("history", [])):
+            hw = f"{where}: history[{j}]"
+            if not isinstance(h.get("date"), dt.date):
+                errors.append(f"{hw}: date must be a TOML date")
+            elif "date" in p and isinstance(p["date"], dt.date) and h["date"] < p["date"]:
+                errors.append(f"{hw}: date is before the paper's date")
+            if not any(l in h for l in langs):
+                errors.append(f"{hw}: needs text in at least one language")
+            for l in langs:
+                if l in h:
+                    check_fragment(h[l], f"{hw}.{l}", errors)
+
+        repo = p.get("repo", "")
+        rs = repo_slug(repo)
+        if not rs:
+            errors.append(f"{where}: repo must be https://github.com/<org>/<name>")
+        if rs in PRIVATE_REPOS:
+            errors.append(f"{where}: {repo} is private and must not be listed")
+        sub = p.get("submodule", "")
+        if sub:
+            if sub not in modules:
+                errors.append(f"{where}: {sub} is not in .gitmodules (run git submodule add)")
+            elif repo_slug(modules[sub]) != rs:
+                errors.append(f"{where}: .gitmodules url {modules[sub]} differs from repo {repo}")
+            subdir = ROOT / sub
+            if not (subdir / ".git").exists():
+                errors.append(f"{where}: {sub} is not checked out (git submodule update --init)")
+                continue
+            files = dict(p.get("pdf", {}))
+            if "bibtex" in p:
+                files["bibtex"] = p["bibtex"]
+            for l, rel in files.items():
+                f = subdir / rel
+                if not f.is_file():
+                    errors.append(f"{where}: {sub}/{rel} does not exist")
+                    continue
+                if l != "bibtex" and f.read_bytes()[:5] != b"%PDF-":
+                    errors.append(f"{where}: {sub}/{rel} is not a PDF")
+                if git("ls-files", "--error-unmatch", rel, cwd=subdir).returncode != 0:
+                    errors.append(f"{where}: {sub}/{rel} is not committed in the paper repository")
+
+    return errors
+
+
+# ---------------------------------------------------------------------------------------
+# Rendering helpers
+
+
+def esc(s: str) -> str:
+    return html.escape(s, quote=True)
+
+
+def pick(d: dict, lang: str, langs: list[str]) -> tuple[str, str]:
+    """The value for lang, else the first available language; returns (value, its language)."""
+    if lang in d:
+        return d[lang], lang
+    for l in langs:
+        if l in d:
+            return d[l], l
+    return "", lang
+
+
+def fmt_date(d: dt.date, lang: str) -> str:
+    if lang == "zh":
+        return f"{d.year} 年 {d.month} 月 {d.day} 日"
+    return d.strftime("%B ") + f"{d.day}, {d.year}"
+
+
+def paragraphs(text: str) -> str:
+    out = []
+    for para in re.split(r"\n\s*\n", text.strip()):
+        para = " ".join(para.split()) if not re.search(r"[　-鿿]", para) else para.strip()
+        out.append(para if para.startswith('<div class="math">') else f"<p>{para}</p>")
+    return "\n".join(out)
+
+
+def plain(text: str, limit: int = 300) -> str:
+    s = re.sub(r"<[^>]+>", "", text)
+    s = html.unescape(" ".join(s.split()))
+    return s if len(s) <= limit else s[: limit - 1].rstrip() + "…"
+
+
+def page_path(lang: str, langs: list[str], rest: str = "") -> str:
+    """Output path of a page, e.g. 'index.html', 'zh/dest/index.html'."""
+    prefix = "" if lang == langs[0] else f"{lang}/"
+    return f"{prefix}{rest}index.html"
+
+
+def url_of(path: str) -> str:
+    """Public URL path of an output file: 'zh/dest/index.html' -> 'zh/dest/'."""
+    return path[: -len("index.html")] if path.endswith("index.html") else path
+
+
+def rel(from_path: str, to_path: str) -> str:
+    """Relative link from the page at from_path to the output file or directory to_path."""
+    target = url_of(to_path)
+    base = posixpath.dirname(from_path) or "."
+    r = posixpath.relpath(target or ".", base)
+    if target == "" or target.endswith("/"):
+        r = r.rstrip("/") + "/" if r != "." else "./"
+    return r
+
+
+def human_size(n: int) -> str:
+    return f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
+
+
+def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""):
+    site = cfg["site"]
+    langs = site["languages"]
+    t = T[lang]
+    base = site["base_url"].rstrip("/")
+    head_alt = "\n".join(
+        f'<link rel="alternate" hreflang="{T[l]["html_lang"]}" href="{base}/{url_of(p)}">'
+        for l, p in alternates.items()
+    )
+    if langs[0] in alternates:
+        head_alt += f'\n<link rel="alternate" hreflang="x-default" href="{base}/{url_of(alternates[langs[0]])}">'
+    switch = " ".join(
+        f'<a href="{rel(path, p)}" hreflang="{T[l]["html_lang"]}" lang="{T[l]["html_lang"]}">'
+        f'{T[l]["lang_name"]}</a>'
+        for l, p in alternates.items()
+        if l != lang
+    )
+    home = page_path(lang, langs)
+    nav = [f'<a href="{rel(path, home)}">{t["papers"]}</a>']
+    if site.get("textbook"):
+        nav.append(f'<a href="{esc(site["textbook"])}">{t["textbook"]}</a>')
+    footer_src = (
+        f' · <a href="{esc(site["source"])}">{t["source"]}</a>' if site.get("source") else ""
+    )
+    since, now = site.get("since", dt.date.today().year), dt.date.today().year
+    year = f"{since}" if since >= now else f"{since}–{now}"
+    return f"""<!doctype html>
+<html lang="{t["html_lang"]}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>{esc(title)}</title>
+<meta name="description" content="{esc(description)}">
+<link rel="canonical" href="{base}/{url_of(path)}">
+{head_alt}
+<link rel="icon" href="{rel(path, "favicon.svg")}" type="image/svg+xml">
+<link rel="stylesheet" href="{rel(path, "style.css")}">
+{extra_head}</head>
+<body>
+<header class="top">
+<a class="brand" href="{rel(path, home)}"><img src="{rel(path, "favicon.svg")}" alt="" width="28" height="28">{esc(site["publisher"])}</a>
+<nav>{" ".join(nav)}<span class="lang">{switch}</span></nav>
+</header>
+<main>
+{main}
+</main>
+<footer>
+<p>© {year} {esc(site["publisher"])}{t["stop"]} {t["site_license"]}{footer_src}</p>
+</footer>
+</body>
+</html>
+"""
+
+
+# ---------------------------------------------------------------------------------------
+# Pages
+
+
+def paper_files(p: dict) -> dict[str, str]:
+    """Output paths of a paper's files: language -> pdf path, plus 'bibtex'."""
+    files = {l: f"{p['slug']}/{p['slug']}.{l}.pdf" for l in p["pdf"]}
+    if "bibtex" in p:
+        files["bibtex"] = f"{p['slug']}/{p['slug']}.bib"
+    return files
+
+
+def pdf_links(path: str, p: dict, lang: str, langs: list[str], sizes: dict[str, int]) -> str:
+    files = paper_files(p)
+    items = []
+    for l in sorted(langs, key=lambda x: x != lang):  # the page's own language first
+        if l in p["pdf"]:
+            label = f'{PDF_LANG_LABEL[lang][l]} {T[lang]["pdf"]}'
+            items.append(
+                f'<a href="{rel(path, files[l])}" type="application/pdf">{label}</a>'
+                f' <span class="size">{human_size(sizes[l])}</span>'
+            )
+    return items
+
+
+def last_update(p: dict) -> dt.date:
+    return max([p["date"], *(h["date"] for h in p.get("history", []))])
+
+
+def history_list(p: dict, lang: str, langs: list[str]) -> str:
+    items = sorted(p.get("history", []), key=lambda h: h["date"], reverse=True)
+    out = []
+    for h in items:
+        text, tl = pick(h, lang, langs)
+        out.append(
+            f'<li><time datetime="{h["date"].isoformat()}">{fmt_date(h["date"], lang)}</time>'
+            f'<span lang="{T[tl]["html_lang"]}">{text}</span></li>'
+        )
+    return f'<ul class="history">{"".join(out)}</ul>'
+
+
+def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
+    langs = cfg["site"]["languages"]
+    t = T[lang]
+    path = page_path(lang, langs, f"{p['slug']}/")
+    alternates = {l: page_path(l, langs, f"{p['slug']}/") for l in langs}
+    title, title_lang = pick(p["title"], lang, langs)
+    abstract, abs_lang = pick(p["abstract"], lang, langs)
+    other_titles = "".join(
+        f'<p class="alt-title" lang="{T[l]["html_lang"]}">{esc(v)}</p>'
+        for l, v in p["title"].items()
+        if l != title_lang
+    )
+    abs_note = (
+        f'<p class="note">{t["no_abstract"].format(other=T[abs_lang]["lang_name"])}</p>'
+        if abs_lang != lang
+        else ""
+    )
+    files = paper_files(p)
+    links = [f'<dt>{t["code"]}</dt><dd><a href="{esc(p["repo"])}">{esc(p["repo"].removeprefix("https://"))}</a></dd>']
+    if p.get("aixiv"):
+        links.append(
+            f'<dt>{t["aixiv"]}</dt><dd><a href="https://aixiv.online/abs/{esc(p["aixiv"])}">'
+            f'aiXiv:{esc(p["aixiv"])}</a></dd>'
+        )
+    if p.get("palomar"):
+        links.append(f'<dt>{t["palomar"]}</dt><dd><a href="{esc(p["palomar"])}">{esc(p["palomar"])}</a></dd>')
+    if "bibtex" in files:
+        links.append(f'<dt>{t["bibtex"]}</dt><dd><a href="{rel(path, files["bibtex"])}" type="text/plain">{p["slug"]}.bib</a></dd>')
+    for extra in p.get("links", []):
+        label, _ = pick(extra, lang, langs)
+        links.append(f'<dt>{esc(label)}</dt><dd><a href="{esc(extra["url"])}">{esc(extra["url"])}</a></dd>')
+    version = ""
+    if commit:
+        version = '<p class="note">' + t["version"].format(
+            commit=f'<a href="{esc(p["repo"])}/tree/{commit}"><code>{commit[:7]}</code></a>'
+        ) + "</p>"
+    lic = ""
+    if p.get("license"):
+        lic = '<p class="note">' + t["license"].format(
+            license=f'<a href="{esc(p["license"]["url"])}">{esc(p["license"]["name"])}</a>'
+        ) + "</p>"
+    reads = "".join(f"<li>{x}</li>" for x in pdf_links(path, p, lang, langs, sizes))
+    history = (
+        f'<section aria-labelledby="history"><h2 id="history">{t["history"]}</h2>'
+        f'{history_list(p, lang, langs)}</section>\n'
+        if p.get("history") else ""
+    )
+    authors = ", ".join(esc(a) for a in p["authors"])
+    main = f"""<article class="paper">
+<p class="kicker"><time datetime="{p['date'].isoformat()}">{fmt_date(p['date'], lang)}</time></p>
+<h1 lang="{T[title_lang]['html_lang']}">{esc(title)}</h1>
+{other_titles}
+<p class="authors">{authors}</p>
+<section class="read" aria-labelledby="read"><h2 id="read">{t['read']}</h2><ul>{reads}</ul></section>
+<section aria-labelledby="abstract"><h2 id="abstract">{t['abstract']}</h2>
+<div class="abstract" lang="{T[abs_lang]['html_lang']}">
+{paragraphs(abstract)}
+</div>{abs_note}</section>
+<section aria-labelledby="links"><h2 id="links">{t['links']}</h2><dl>{''.join(links)}</dl>
+{version}{lic}</section>
+{history}</article>"""
+    base = cfg["site"]["base_url"].rstrip("/")
+    meta = [f'<meta name="citation_title" content="{esc(title)}">']
+    meta += [f'<meta name="citation_author" content="{esc(a)}">' for a in p["authors"]]
+    meta.append(f'<meta name="citation_publication_date" content="{p["date"].strftime("%Y/%m/%d")}">')
+    if lang in files:
+        meta.append(f'<meta name="citation_pdf_url" content="{base}/{files[lang]}">')
+    html_text = page(
+        cfg=cfg, lang=lang, path=path, title=f'{title} · {cfg["site"]["title"].get(lang, "")}',
+        description=plain(abstract), main=main, alternates=alternates,
+        extra_head="\n".join(meta) + "\n",
+    )
+    return path, html_text
+
+
+def render_index(cfg, lang, sizes_by_slug) -> tuple[str, str]:
+    site = cfg["site"]
+    langs = site["languages"]
+    t = T[lang]
+    path = page_path(lang, langs)
+    alternates = {l: page_path(l, langs) for l in langs}
+    entries = []
+    for p in sorted(cfg["paper"], key=lambda x: (last_update(x), x["date"]), reverse=True):
+        title, tl = pick(p["title"], lang, langs)
+        target = page_path(lang, langs, f"{p['slug']}/")
+        extras = pdf_links(path, p, lang, langs, sizes_by_slug[p["slug"]])
+        extras.append(f'<a href="{esc(p["repo"])}">{t["code"]}</a>')
+        if p.get("aixiv"):
+            extras.append(f'<a href="https://aixiv.online/abs/{esc(p["aixiv"])}">aiXiv:{esc(p["aixiv"])}</a>')
+        entries.append(
+            f'<li><h2 lang="{T[tl]["html_lang"]}"><a href="{rel(path, target)}">{esc(title)}</a></h2>'
+            f'<p class="meta">{", ".join(esc(a) for a in p["authors"])} · '
+            f'<time datetime="{p["date"].isoformat()}">{fmt_date(p["date"], lang)}</time>'
+            + (f' · <span class="updated">' + t["updated"].format(
+                date=f'<time datetime="{last_update(p).isoformat()}">{fmt_date(last_update(p), lang)}</time>'
+            ) + '</span>' if last_update(p) > p["date"] else "")
+            + '</p>'
+            f'<p class="files">{" · ".join(extras)}</p></li>'
+        )
+    tagline = site.get("tagline", {}).get(lang, "")
+    main = f"""<h1>{t['papers']}</h1>
+<p class="tagline">{esc(tagline)}</p>
+<ol class="papers" reversed>{''.join(entries)}</ol>"""
+    return path, page(
+        cfg=cfg, lang=lang, path=path, title=site["title"].get(lang, ""),
+        description=tagline, main=main, alternates=alternates,
+    )
+
+
+def render_404(cfg) -> str:
+    site = cfg["site"]
+    base = site["base_url"].rstrip("/")
+    langs = site["languages"]
+    blocks = []
+    for l in langs:
+        t = T[l]
+        blocks.append(
+            f'<section lang="{t["html_lang"]}"><h1>{t["not_found"]}</h1><p>{t["not_found_body"]}</p>'
+            f'<p><a href="{base}/{url_of(page_path(l, langs))}">{t["back"]}</a></p></section>'
+        )
+    # Served at arbitrary depths, so the links are absolute.
+    return f"""<!doctype html>
+<html lang="{T[langs[0]]['html_lang']}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>404 · {esc(site['title'].get(langs[0], ''))}</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+{''.join(blocks)}
+</main>
+</body>
+</html>
+"""
+
+
+def build(cfg: dict, out: Path) -> None:
+    site = cfg["site"]
+    langs = site["languages"]
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    for f in STATIC.iterdir():
+        if f.is_file():
+            shutil.copy2(f, out / f.name)
+    pages: list[str] = []
+
+    def write(path: str, text: str) -> None:
+        dest = out / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8")
+        if path.endswith("index.html"):
+            pages.append(path)
+
+    sizes_by_slug: dict[str, dict[str, int]] = {}
+    for p in cfg["paper"]:
+        sub = ROOT / p["submodule"]
+        sizes: dict[str, int] = {}
+        files = paper_files(p)
+        for key, dest in files.items():
+            src = sub / (p["bibtex"] if key == "bibtex" else p["pdf"][key])
+            (out / dest).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, out / dest)
+            sizes[key] = src.stat().st_size
+        sizes_by_slug[p["slug"]] = sizes
+        r = git("rev-parse", "HEAD", cwd=sub)
+        commit = r.stdout.strip() if r.returncode == 0 else ""
+        for lang in langs:
+            write(*render_paper(cfg, p, lang, sizes, commit))
+    for lang in langs:
+        write(*render_index(cfg, lang, sizes_by_slug))
+    (out / "404.html").write_text(render_404(cfg), encoding="utf-8")
+
+    base = site["base_url"].rstrip("/")
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {base}/sitemap.xml\n", encoding="utf-8")
+    urls = "".join(f"<url><loc>{base}/{url_of(p)}</loc></url>\n" for p in sorted(pages))
+    (out / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n',
+        encoding="utf-8",
+    )
+    print(f"built {len(pages)} pages and {sum(len(s) for s in sizes_by_slug.values())} files into {out}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--check", action="store_true", help="validate only")
+    ap.add_argument("--out", default="_site", help="output directory (default: _site)")
+    args = ap.parse_args()
+    cfg = load(ROOT / "papers.toml")
+    errors = validate(cfg)
+    if errors:
+        for e in errors:
+            print(f"error: {e}", file=sys.stderr)
+        print(f"{len(errors)} error(s)", file=sys.stderr)
+        return 1
+    print(f"manifest ok: {len(cfg['paper'])} paper(s)")
+    if not args.check:
+        build(cfg, (ROOT / args.out).resolve() if not Path(args.out).is_absolute() else Path(args.out))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

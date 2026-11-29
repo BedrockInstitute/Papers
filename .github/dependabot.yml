@@ -1,0 +1,13 @@
+# Opens a pull request when a paper repository has new commits, so that the site's recorded
+# submodule commit (and hence its PDFs) is updated by review rather than silently. Also keeps
+# the workflow's actions current.
+version: 2
+updates:
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: daily
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
