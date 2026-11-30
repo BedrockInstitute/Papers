@@ -56,7 +56,7 @@ repo = "https://github.com/BedrockInstitute/DESTInconsistency"
 submodule = "repos/DESTInconsistency"
 bibtex = "CITATION.bib"
 aixiv = "2611.03170"
-# palomar = "https://palomar-registry.org/..."   # fill in the entry URL once known
+palomar = "https://palomar-registry.org/entry?id=PALOMAR-2026-11-24-000016&version=1"
 
 [paper.title]
 en = "Weak double extension set theory is inconsistent"
