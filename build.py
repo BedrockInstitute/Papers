@@ -13,7 +13,9 @@ mirror under /Papers/.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
+import hashlib
 import html
 import posixpath
 import os
@@ -524,16 +526,19 @@ def render_404(cfg) -> str:
             f'<section lang="{t["html_lang"]}"><h1>{t["not_found"]}</h1><p>{t["not_found_body"]}</p>'
             f'<p><a href="{base}/{url_of(page_path(l, langs))}">{t["back"]}</a></p></section>'
         )
-    # Served at arbitrary depths, so the links are absolute.
+    # Served at arbitrary depths and also by the GitHub Pages mirror under /Papers/, so
+    # the links are absolute and the stylesheet is inline, allowed by its hash.
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    css_hash = base64.b64encode(hashlib.sha256(css.encode("utf-8")).digest()).decode("ascii")
     return f"""<!doctype html>
 <html lang="{T[langs[0]]['html_lang']}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'sha256-{css_hash}'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>404 · {esc(site['title'].get(langs[0], ''))}</title>
-<link rel="stylesheet" href="/style.css">
+<style>{css}</style>
 </head>
 <body>
 <main>
