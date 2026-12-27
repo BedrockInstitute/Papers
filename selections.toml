@@ -1,0 +1,75 @@
+# added is the first appearance in the feed. Keep it and id stable across edits.
+# Omit date until the original publication date is verified.
+[en]
+intro = "Bedrock Institute recommends the following work by other researchers. We select published papers, preprints, and public formal proofs, including those without an accompanying paper."
+notice = "We rely primarily on the research community’s response and on independent reviews conducted by community members with AI assistance. Given the pace of research in the AI era, we favor recommending work promptly after an initial assessment. We may withdraw our endorsement if problems emerge. Our methods and review time are limited, so please assess the validity of each result with care."
+email = "Subscribe by email"
+hint = "Enter your email on Blogtrottr, choose Daily digest and confirm by email. You can unsubscribe in any update."
+rss = "RSS feed"
+unknown = "Publication date pending verification"
+added = "Selected"
+proof = "Proof"
+lean = "Lean formalization"
+paper = "Preprint"
+group = "Gabriel Goldberg’s website"
+approx = "Manuscript date"
+
+[zh]
+intro = "这里收录 Bedrock Institute 选定并推荐的第三方研究成果。除正式发表的论文和预印本外，我们也选荐独立公开、尚无配套论文的形式化证明。"
+notice = "我们主要依据学术社区的反响和社区成员独立开展的 AI 辅助复审来评估成果。AI 时代研究进展迅速，我们倾向于在初步评估后尽早推荐，若后续发现问题，再视情况撤回推荐。受评估方式和时间所限，读者仍需审慎判断成果的有效性。"
+email = "邮箱订阅"
+hint = "在 Blogtrottr 填写邮箱，选择 Daily digest（每日汇总）并通过邮件确认。可随时在邮件中退订。"
+rss = "RSS 订阅"
+unknown = "首发日期待核实"
+added = "收录于"
+proof = "证明说明"
+lean = "Lean 形式化"
+paper = "预印本"
+group = "Gabriel Goldberg 主页"
+approx = "文稿日期"
+
+[[selection]]
+id = "ultimate-l"
+title = "The failure of the Ultimate-L conjecture"
+author = "Alejandro Poveda"
+kind = "paper"
+url = "https://arxiv.org/abs/2612.36019"
+date = 2026-12-21
+added = 2026-12-27T13:00:00Z
+
+[[selection]]
+id = "z2-bm4"
+title = "The proof-theoretic ordinal of Z₂ and the Bashicu matrix system"
+author = "Adam P. Goucher"
+kind = "lean"
+url = "https://github.com/apgoucher/z2_eq_bm4"
+lean = "https://github.com/apgoucher/z2_eq_bm4/blob/master/Z2BM4/Equality.lean"
+date = 2026-12-04
+manuscript_date = true
+added = 2026-12-27T13:00:00Z
+
+[[selection]]
+id = "pp-without-choice"
+title = "The Partition Principle does not imply Choice"
+author = "OpenAI"
+kind = "paper"
+url = "https://github.com/openai/math/tree/main/preprints/The-Partition-Principle-does-not-imply-Choice-September-24-2026"
+date = 2026-09-24
+added = 2026-12-27T13:00:00Z
+
+[[selection]]
+id = "canonical-model"
+title = "A canonical model of set theory"
+author = "Berkeley Inner Model Theory Group"
+kind = "group"
+url = "https://math.berkeley.edu/~goldberg/"
+added = 2026-12-27T13:00:00Z
+
+[[selection]]
+id = "no-berkeley"
+title = "There is no Berkeley cardinal in ZF"
+author = "hzyhhzy"
+kind = "lean"
+url = "https://github.com/hzyhhzy/large-cardinal-research"
+proof = "https://github.com/hzyhhzy/large-cardinal-research/blob/main/berkeley/No-Berkeley.md"
+added = 2026-12-27T13:00:00Z

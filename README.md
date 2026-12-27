@@ -12,8 +12,14 @@ The site is static HTML and CSS, without scripts, web fonts, cookies or analytic
 
 ## Layout
 
+Research Selections is the home page in English and Chinese. The institute's papers
+are under `/our-works/` and `/zh/our-works/`. Existing paper and PDF addresses stay the same.
+The home pages link to their respective RSS feeds and to Blogtrottr for optional email
+delivery. Readers select their own delivery schedule there.
+
 | Path | Contents |
 |---|---|
+| `selections.toml` | bilingual copy and selected external results. Keep each `id` and timezone-aware `added` timestamp stable. The directory uses `date` (undated entries last), RSS uses `added`. |
 | `papers.toml` | the manifest: site settings and one `[[paper]]` entry per paper |
 | `build.py` | the generator (Python 3.11+, standard library only) |
 | `check_links.py` | the link checker for the built site |
@@ -25,6 +31,7 @@ The site is static HTML and CSS, without scripts, web fonts, cookies or analytic
 
 ```
 git submodule update --init
+python3 -m unittest
 python3 build.py --check         # manifest, PDFs, .gitmodules
 python3 build.py                 # writes _site/
 python3 check_links.py _site --base-url https://papers.bedrock.institute
@@ -64,6 +71,8 @@ stated in their own repositories. © 2026 Bedrock Institute.
 ---
 
 ## 中文
+
+首页为「研究选荐」。在 `selections.toml` 维护第三方成果，按首发日期 `date` 倒序展示，待核日期的条目排在末尾。RSS 按首次收录时间 `added` 排序，修订时保留原有的 `id` 和 `added`。读者可在 Blogtrottr 选择邮件频率。本所原论文目录移至「我们的研究」，已有论文和 PDF 地址不变。
 
 本仓库是 <https://papers.bedrock.institute> 的源码．Bedrock Institute 在这里发布论文．每篇论文有自己的公开仓库，含 PDF、TeX 源与形式化代码；本仓库把这些仓库作为 git 子模块放在 `repos/` 下，生成一个中英双语的静态站点，链接到 PDF、代码以及 aiXiv、Palomar 条目．站点只有 HTML 与 CSS，没有脚本、网络字体、cookie 或统计．
 

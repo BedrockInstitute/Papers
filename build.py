@@ -23,6 +23,9 @@ import re
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
+from email.utils import format_datetime
+from urllib.parse import urlencode, urlsplit
 
 try:
     import tomllib
@@ -43,7 +46,8 @@ ALLOWED_TAGS = {"i", "em", "b", "strong", "sub", "sup", "code", "a", "br", "span
 
 T = {
     "en": {
-        "papers": "Papers",
+        "papers": "Our Works",
+        "selections": "Research Selections",
         "textbook": "Textbook",
         "lang_name": "English",
         "stop": ".",
@@ -68,10 +72,11 @@ T = {
         "source": "Source of this site",
         "not_found": "Page not found",
         "not_found_body": "There is no page at this address.",
-        "back": "Go to the list of papers",
+        "back": "Research Selections",
     },
     "zh": {
-        "papers": "论文",
+        "papers": "我们的研究",
+        "selections": "研究选荐",
         "textbook": "教科书",
         "lang_name": "中文",
         "stop": "．",
@@ -93,7 +98,7 @@ T = {
         "source": "本站源码",
         "not_found": "找不到页面",
         "not_found_body": "这个地址没有页面．",
-        "back": "回到论文列表",
+        "back": "研究选荐",
     },
 }
 PDF_LANG_LABEL = {"en": {"en": "English", "zh": "Chinese"}, "zh": {"en": "英文", "zh": "中文"}}
@@ -179,7 +184,7 @@ def validate(cfg: dict) -> list[str]:
     papers = cfg.get("paper", [])
     if not papers:
         errors.append("papers.toml has no [[paper]] entries")
-    seen: set[str] = set()
+    seen = {"our-works", *langs}
     for i, p in enumerate(papers):
         slug = p.get("slug", "")
         where = f"paper[{i}] ({slug or 'no slug'})"
@@ -242,6 +247,26 @@ def validate(cfg: dict) -> list[str]:
                 if git("ls-files", "--error-unmatch", rel, cwd=subdir).returncode != 0:
                     errors.append(f"{where}: {sub}/{rel} is not committed in the paper repository")
 
+    ids = set()
+    for s in cfg["selections"]["selection"]:
+        key = s.get("id", "")
+        if not SLUG_RE.fullmatch(key) or key in ids:
+            errors.append(f"Invalid or duplicate selection id: {key}")
+        ids.add(key)
+        if not s.get("title") or not s.get("author") or s.get("kind") not in ("lean", "paper", "group"):
+            errors.append(f"{key}: missing title, author or valid kind")
+        if "date" in s and type(s["date"]) is not dt.date:
+            errors.append(f"{key}: date must be a TOML date")
+        if not isinstance(s.get("added"), dt.datetime) or not s["added"].tzinfo:
+            errors.append(f"{key}: added needs a timestamp with time zone")
+        for field in ("url", "proof", "lean"):
+            if field != "url" and field not in s:
+                continue
+            link = urlsplit(s.get(field, ""))
+            if link.scheme != "https" or not link.hostname or (
+                link.hostname == "github.com" and "/".join(link.path.split("/")[1:3]) in PRIVATE_REPOS
+            ):
+                errors.append(f"{key}: {field} must be a public HTTPS link")
     return errors
 
 
@@ -326,7 +351,10 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
         if l != lang
     )
     home = page_path(lang, langs)
-    nav = [f'<a href="{rel(path, home)}">{t["papers"]}</a>']
+    nav = []
+    for label, target in (("selections", home), ("papers", page_path(lang, langs, "our-works/"))):
+        current = ' aria-current="page"' if path == target else ""
+        nav.append(f'<a href="{rel(path, target)}"{current}>{t[label]}</a>')
     if site.get("textbook"):
         nav.append(f'<a href="{esc(site["textbook"])}">{t["textbook"]}</a>')
     footer_src = (
@@ -481,12 +509,80 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
     return path, html_text
 
 
+def render_selections(cfg, lang, write):
+    site = cfg["site"]
+    data = cfg["selections"]
+    copy = data[lang]
+    paths = {l: page_path(l, site["languages"]) for l in site["languages"]}
+    path = paths[lang]
+    home = site["base_url"].rstrip("/") + "/" + url_of(path)
+    title = f'{T[lang]["selections"]} · {site["publisher"]}'
+    feed = home + "rss.xml"
+    email = "https://blogtrottr.com/?" + urlencode({"subscribe": feed})
+    entries = sorted(data["selection"], key=lambda s: (
+        -s.get("date", dt.date.min).toordinal(), s["title"].casefold()
+    ))
+
+    def date_label(s):
+        if "date" not in s:
+            return copy["unknown"]
+        date = s["date"].isoformat()
+        return f'{copy["approx"]} {date}' if s.get("manuscript_date") else date
+
+    rows = []
+    for s in entries:
+        date = esc(date_label(s))
+        if "date" in s:
+            date = f'<time datetime="{s["date"]}">{date}</time>'
+        kind = esc(copy[s["kind"]])
+        if "lean" in s:
+            kind = f'<a href="{esc(s["lean"])}">{kind}</a>'
+        if "proof" in s:
+            kind += f' <a href="{esc(s["proof"])}">{esc(copy["proof"])}</a>'
+        rows.append(
+            f'<li id="{s["id"]}"><h2 lang="en"><a href="{esc(s["url"])}">{esc(s["title"])}</a></h2>'
+            f'<p class="meta"><span>{esc(s["author"])}</span><span>{date}</span>{kind}</p></li>'
+        )
+    main = f"""<h1>{T[lang]["selections"]}</h1>
+<p>{esc(copy["intro"])}</p>
+<p class="review-note">{esc(copy["notice"])}</p>
+<div class="subscriptions">
+<a href="{esc(email)}">{esc(copy["email"])}</a>
+<a href="rss.xml" type="application/rss+xml">{esc(copy["rss"])}</a>
+<p>{esc(copy["hint"])}</p>
+</div>
+<ol class="papers selections">{''.join(rows)}</ol>"""
+    write(path, page(
+        cfg=cfg, lang=lang, path=path, title=title, description=copy["intro"], main=main,
+        alternates=paths, extra_head=f'<link rel="alternate" type="application/rss+xml" '
+        f'title="{esc(title)}" href="rss.xml">\n',
+    ))
+
+    rss = ET.Element("rss", version="2.0")
+    channel = ET.SubElement(rss, "channel")
+    ET.SubElement(channel, "title").text = title
+    ET.SubElement(channel, "link").text = home
+    ET.SubElement(channel, "language").text = T[lang]["html_lang"]
+    ET.SubElement(channel, "description").text = copy["intro"]
+    for s in sorted(entries, key=lambda s: s["added"], reverse=True):
+        item = ET.SubElement(channel, "item")
+        ET.SubElement(item, "title").text = s["title"]
+        ET.SubElement(item, "link").text = s["url"]
+        ET.SubElement(item, "guid", isPermaLink="false").text = home + "#" + s["id"]
+        ET.SubElement(item, "pubDate").text = format_datetime(s["added"])
+        ET.SubElement(item, "description").text = esc(" · ".join((
+            s["author"], copy[s["kind"]], date_label(s), f'{copy["added"]} {s["added"].date()}',
+        ))) + f' · <a href="{home}">{T[lang]["selections"]}</a>'
+    ET.indent(rss)
+    write(url_of(path) + "rss.xml", ET.tostring(rss, encoding="unicode", xml_declaration=True))
+
+
 def render_index(cfg, lang, sizes_by_slug) -> tuple[str, str]:
     site = cfg["site"]
     langs = site["languages"]
     t = T[lang]
-    path = page_path(lang, langs)
-    alternates = {l: page_path(l, langs) for l in langs}
+    path = page_path(lang, langs, "our-works/")
+    alternates = {l: page_path(l, langs, "our-works/") for l in langs}
     entries = []
     for p in sorted(cfg["paper"], key=lambda x: (last_update(x), x["date"]), reverse=True):
         title, tl = pick(p["title"], lang, langs)
@@ -510,7 +606,7 @@ def render_index(cfg, lang, sizes_by_slug) -> tuple[str, str]:
 <p class="tagline">{esc(tagline)}</p>
 <ol class="papers" reversed>{''.join(entries)}</ol>"""
     return path, page(
-        cfg=cfg, lang=lang, path=path, title=site["title"].get(lang, ""),
+        cfg=cfg, lang=lang, path=path, title=f'{t["papers"]} · {site["publisher"]}',
         description=tagline, main=main, alternates=alternates,
     )
 
@@ -583,6 +679,7 @@ def build(cfg: dict, out: Path) -> None:
         for lang in langs:
             write(*render_paper(cfg, p, lang, sizes, commit))
     for lang in langs:
+        render_selections(cfg, lang, write)
         write(*render_index(cfg, lang, sizes_by_slug))
     (out / "404.html").write_text(render_404(cfg), encoding="utf-8")
 
@@ -603,6 +700,7 @@ def main() -> int:
     ap.add_argument("--out", default="_site", help="output directory (default: _site)")
     args = ap.parse_args()
     cfg = load(ROOT / "papers.toml")
+    cfg["selections"] = load(ROOT / "selections.toml")
     errors = validate(cfg)
     if errors:
         for e in errors:
