@@ -10,6 +10,10 @@ aiXiv and Palomar entries.
 
 The site is static HTML and CSS, without scripts, web fonts, cookies or analytics.
 
+## Editorial style
+
+中文与英文、阿拉伯数字相邻时留一个半角空格，例如「AI 辅助复审」「2026 年」「Lean 4 形式化」。英文与独立数字之间也留空格。保留原题、专名、公式、标识符、日期及网址的内部写法。
+
 ## Layout
 
 Research Selections is the home page in English and Chinese. The institute's papers

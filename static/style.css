@@ -150,7 +150,6 @@ nav a[aria-current] { color: var(--fg); text-decoration: underline; text-underli
 .subscriptions a { display: inline-block; margin-right: 1.4rem; font-weight: 500; }
 .subscriptions p { margin: .35rem 0 0; }
 .selections { overflow-wrap: anywhere; }
-.selections .meta { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; }
 .selections time { font-variant-numeric: tabular-nums; }
 @media (max-width: 38rem) {
   nav { gap: .5rem .85rem; font-size: .86rem; }

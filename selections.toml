@@ -63,10 +63,13 @@ title = "A canonical model of set theory"
 author = "Berkeley Inner Model Theory Group"
 kind = "group"
 url = "https://math.berkeley.edu/~goldberg/"
+date = 2026-12-26
 added = 2026-12-27T13:00:00Z
 
 [[selection]]
 id = "no-berkeley"
+# GitHub push 2026-12-26T08:59:19Z (8f444635cb4e90e2c090901b410a42d6c59d423f)
+date = 2026-12-26
 title = "There is no Berkeley cardinal in ZF"
 author = "hzyhhzy"
 kind = "lean"

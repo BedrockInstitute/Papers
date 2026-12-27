@@ -92,7 +92,7 @@ T = {
         "version": "这些文件取自仓库的提交 {commit}．",
         "license": "论文的许可为 {license}．",
         "history": "版本记录",
-        "updated": "{date}更新",
+        "updated": "{date} 更新",
         "no_abstract": "摘要有{other}版．",
         "site_license": "本站文字采用 CC BY-NC-SA 4.0，站点代码采用 Apache-2.0；各论文的许可以其仓库所述为准．",
         "source": "本站源码",
@@ -380,7 +380,7 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
 <body>
 <header class="top">
 <a class="brand" href="{rel(path, home)}"><img src="{rel(path, "favicon.svg")}" alt="" width="28" height="28">{esc(site["publisher"])}</a>
-<nav>{" ".join(nav)}<span class="lang">{switch}</span></nav>
+<nav>{" ".join(nav)} <span class="lang">{switch}</span></nav>
 </header>
 <main>
 {main}
@@ -428,7 +428,7 @@ def history_list(p: dict, lang: str, langs: list[str]) -> str:
     for h in items:
         text, tl = pick(h, lang, langs)
         out.append(
-            f'<li><time datetime="{h["date"].isoformat()}">{fmt_date(h["date"], lang)}</time>'
+            f'<li><time datetime="{h["date"].isoformat()}">{fmt_date(h["date"], lang)}</time> '
             f'<span lang="{T[tl]["html_lang"]}">{text}</span></li>'
         )
     return f'<ul class="history">{"".join(out)}</ul>'
@@ -456,7 +456,7 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
     if p.get("aixiv"):
         links.append(
             f'<dt>{t["aixiv"]}</dt><dd><a href="https://aixiv.online/abs/{esc(p["aixiv"])}">'
-            f'aiXiv:{esc(p["aixiv"])}</a></dd>'
+            f'aiXiv: {esc(p["aixiv"])}</a></dd>'
         )
     if p.get("palomar"):
         links.append(f'<dt>{t["palomar"]}</dt><dd><a href="{esc(p["palomar"])}">{esc(p["palomar"])}</a></dd>')
@@ -538,10 +538,10 @@ def render_selections(cfg, lang, write):
         if "lean" in s:
             kind = f'<a href="{esc(s["lean"])}">{kind}</a>'
         if "proof" in s:
-            kind += f' <a href="{esc(s["proof"])}">{esc(copy["proof"])}</a>'
+            kind += f' · <a href="{esc(s["proof"])}">{esc(copy["proof"])}</a>'
         rows.append(
             f'<li id="{s["id"]}"><h2 lang="en"><a href="{esc(s["url"])}">{esc(s["title"])}</a></h2>'
-            f'<p class="meta"><span>{esc(s["author"])}</span><span>{date}</span>{kind}</p></li>'
+            f'<p class="meta">{esc(s["author"])} · {date} · {kind}</p></li>'
         )
     main = f"""<h1>{T[lang]["selections"]}</h1>
 <p>{esc(copy["intro"])}</p>
@@ -590,7 +590,7 @@ def render_index(cfg, lang, sizes_by_slug) -> tuple[str, str]:
         extras = pdf_links(path, p, lang, langs, sizes_by_slug[p["slug"]])
         extras.append(f'<a href="{esc(p["repo"])}">{t["code"]}</a>')
         if p.get("aixiv"):
-            extras.append(f'<a href="https://aixiv.online/abs/{esc(p["aixiv"])}">aiXiv:{esc(p["aixiv"])}</a>')
+            extras.append(f'<a href="https://aixiv.online/abs/{esc(p["aixiv"])}">aiXiv: {esc(p["aixiv"])}</a>')
         entries.append(
             f'<li><h2 lang="{T[tl]["html_lang"]}"><a href="{rel(path, target)}">{esc(title)}</a></h2>'
             f'<p class="meta">{", ".join(esc(a) for a in p["authors"])} · '

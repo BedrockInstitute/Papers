@@ -1,5 +1,6 @@
 """Check routing and feed behavior without requiring the paper submodules."""
 import datetime as dt
+import re
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,16 @@ class SiteTest(unittest.TestCase):
                 for paper in self.cfg["paper"]:
                     self.assertIn("../" + paper["slug"] + "/", works)
                     self.assertTrue((out / prefix / paper["slug"] / "index.html").is_file())
+
+    def test_mixed_spacing(self):
+        files = {}
+        build.render_selections(self.cfg, "zh", files.__setitem__)
+        home = files["zh/index.html"]
+        for text in re.findall(r"<(?:p|h2|nav)\b[^>]*>(.*?)</(?:p|h2|nav)>", home, re.S):
+            self.assertNotRegex(re.sub(r"<[^>]+>", "", text),
+                                r"[一-鿿][A-Za-z0-9]|[A-Za-z0-9][一-鿿]")
+        self.assertIn("AI 辅助复审", home)
+        self.assertIn("Lean 形式化", home)
 
     def test_backfill(self):
         files = {}
