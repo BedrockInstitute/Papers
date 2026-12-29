@@ -130,8 +130,24 @@ ul.history { list-style: none; padding: 0; margin: 0; }
 ul.history li { display: grid; grid-template-columns: 10rem 1fr; gap: 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--rule); }
 ul.history time { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-footer { padding-bottom: 2rem; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--rule); }
-footer p { margin: 1rem 0 0; }
+footer {
+  padding-block: 1.5rem 2rem;
+  border-top: 1px solid var(--rule);
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+footer p { margin: 0.35rem 0 0; }
+footer span { display: inline-block; max-width: 100%; text-wrap: balance; }
+footer .credits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.65rem;
+  color: var(--fg);
+  font-size: 0.9rem;
+}
 
 @media (max-width: 34rem) {
   body { font-size: 16px; }

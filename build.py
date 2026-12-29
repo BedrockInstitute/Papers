@@ -50,7 +50,6 @@ T = {
         "selections": "Research Selections",
         "textbook": "Textbook",
         "lang_name": "English",
-        "stop": ".",
         "html_lang": "en",
         "abstract": "Abstract",
         "read": "Read",
@@ -65,11 +64,11 @@ T = {
         "history": "History",
         "updated": "updated {date}",
         "no_abstract": "The abstract is available in {other}.",
-        "site_license": (
-            "Text on this site: CC BY-NC-SA 4.0. Site code: Apache-2.0. "
-            "Each paper keeps the licence stated in its repository."
-        ),
-        "source": "Source of this site",
+        "site_license": "Site text uses CC BY-NC-SA 4.0 and code uses Apache-2.0.",
+        "paper_license": "Each paper’s licence is listed in its repository.",
+        "privacy": "We do not collect personal information on this site.",
+        "subscriptions": "Blogtrottr handles email subscriptions.",
+        "source": "Site source",
         "not_found": "Page not found",
         "not_found_body": "There is no page at this address.",
         "back": "Research Selections",
@@ -79,7 +78,6 @@ T = {
         "selections": "研究选荐",
         "textbook": "教科书",
         "lang_name": "中文",
-        "stop": "．",
         "html_lang": "zh-Hans",
         "abstract": "摘要",
         "read": "阅读",
@@ -94,7 +92,10 @@ T = {
         "history": "版本记录",
         "updated": "{date} 更新",
         "no_abstract": "摘要有{other}版．",
-        "site_license": "本站文字采用 CC BY-NC-SA 4.0，站点代码采用 Apache-2.0；各论文的许可以其仓库所述为准．",
+        "site_license": "本站文字采用 CC BY-NC-SA 4.0，代码采用 Apache-2.0。",
+        "paper_license": "各论文的许可以其仓库所述为准。",
+        "privacy": "我们不通过本站收集用户的个人信息。",
+        "subscriptions": "邮箱订阅由第三方服务 Blogtrottr 处理。",
         "source": "本站源码",
         "not_found": "找不到页面",
         "not_found_body": "这个地址没有页面．",
@@ -358,7 +359,7 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
     if site.get("textbook"):
         nav.append(f'<a href="{esc(site["textbook"])}">{t["textbook"]}</a>')
     footer_src = (
-        f' · <a href="{esc(site["source"])}">{t["source"]}</a>' if site.get("source") else ""
+        f' <a href="{esc(site["source"])}">{t["source"]}</a>' if site.get("source") else ""
     )
     since, now = site.get("since", dt.date.today().year), dt.date.today().year
     year = f"{since}" if since >= now else f"{since}–{now}"
@@ -386,7 +387,9 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
 {main}
 </main>
 <footer>
-<p>© {year} {esc(site["publisher"])}{t["stop"]} {t["site_license"]}{footer_src}</p>
+<p class="credits"><span>© {year} {esc(site["publisher"])}</span>{footer_src}</p>
+<p><span>{t["site_license"]}</span> <span>{t["paper_license"]}</span></p>
+<p><span>{t["privacy"]}</span> <span>{t["subscriptions"]}</span></p>
 </footer>
 </body>
 </html>

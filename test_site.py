@@ -33,6 +33,12 @@ class SiteTest(unittest.TestCase):
                 build.build(self.cfg, out)
             base = self.cfg["site"]["base_url"]
             subprocess.run([sys.executable, "check_links.py", str(out), "--base-url", base], check=True)
+            for page in out.rglob("index.html"):
+                footer = page.read_text().split("<footer>")[1].split("</footer>")[0]
+                zh = page.relative_to(out).parts[0] == "zh"
+                self.assertIn("个人信息" if zh else "personal information", footer)
+                for text in ("Blogtrottr", "CC BY-NC-SA 4.0", "Apache-2.0", self.cfg["site"]["source"]):
+                    self.assertIn(text, footer)
             for prefix in ("", "zh/"):
                 home = (out / prefix / "index.html").read_text()
                 works = (out / prefix / "our-works/index.html").read_text()
