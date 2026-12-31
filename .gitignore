@@ -3,3 +3,6 @@ __pycache__/
 .DS_Store
 .wrangler/
 .claude/
+
+# Local reference material
+/_tmp/

@@ -4,3 +4,7 @@
 	path = repos/DESTInconsistency
 	url = https://github.com/BedrockInstitute/DESTInconsistency.git
 	branch = main
+[submodule "repos/IIR"]
+	path = repos/IIR
+	url = https://github.com/BedrockInstitute/IIR.git
+	branch = main

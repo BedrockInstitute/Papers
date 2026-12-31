@@ -34,8 +34,11 @@ except ModuleNotFoundError:  # Python < 3.11
 from html.parser import HTMLParser
 from pathlib import Path
 
+import iir_chart
+
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
+IIR_SCRIPT = ROOT / "iir.js"
 
 # Repositories that must never appear in the manifest or in .gitmodules.  The list is kept
 # out of this public repository: set PAPERS_PRIVATE_REPOS (comma-separated owner/name) in CI.
@@ -205,8 +208,12 @@ def validate(cfg: dict) -> list[str]:
                 errors.append(f"{where}: {key} needs at least one language")
             elif bad := [l for l in v if l not in langs]:
                 errors.append(f"{where}: {key} has languages {bad} not in site.languages")
-        for l, text in p.get("abstract", {}).items():
-            check_fragment(text, f"{where}: abstract.{l}", errors)
+        for l in p.get("supplement", {}):
+            if l not in langs:
+                errors.append(f"{where}: unknown supplement language {l}")
+        for field in ("abstract", "abstract_note"):
+            for l, text in p.get(field, {}).items():
+                check_fragment(text, f"{where}: {field}.{l}", errors)
         for j, h in enumerate(p.get("history", [])):
             hw = f"{where}: history[{j}]"
             if not isinstance(h.get("date"), dt.date):
@@ -235,9 +242,7 @@ def validate(cfg: dict) -> list[str]:
             if not (subdir / ".git").exists():
                 errors.append(f"{where}: {sub} is not checked out (git submodule update --init)")
                 continue
-            files = dict(p.get("pdf", {}))
-            if "bibtex" in p:
-                files["bibtex"] = p["bibtex"]
+            files = paper_sources(p)
             for l, rel in files.items():
                 f = subdir / rel
                 if not f.is_file():
@@ -334,7 +339,7 @@ def human_size(n: int) -> str:
     return f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
 
 
-def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""):
+def page(*, cfg, lang, path, title, description, main, alternates, extra_head="", script=""):
     site = cfg["site"]
     langs = site["languages"]
     t = T[lang]
@@ -363,12 +368,16 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
     )
     since, now = site.get("since", dt.date.today().year), dt.date.today().year
     year = f"{since}" if since >= now else f"{since}–{now}"
+    policy = ""
+    if script:
+        digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        policy = f"; script-src 'sha256-{digest}'"
     return f"""<!doctype html>
 <html lang="{t["html_lang"]}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'{policy}">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>{esc(title)}</title>
@@ -390,7 +399,7 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
 <p class="credits"><span>© {year} {esc(site["publisher"])}</span>{footer_src}</p>
 <p><span>{t["site_license"]}</span> <span>{t["paper_license"]}</span></p>
 <p><span>{t["privacy"]}</span> <span>{t["subscriptions"]}</span></p>
-</footer>
+</footer>{f'<script>{script}</script>' if script else ''}
 </body>
 </html>
 """
@@ -400,9 +409,20 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
 # Pages
 
 
+def paper_sources(p):
+    files = dict(p.get("pdf", {}))
+    for lang, path in p.get("supplement", {}).items():
+        files[f"supplement.{lang}"] = path
+    if "bibtex" in p:
+        files["bibtex"] = p["bibtex"]
+    return files
+
+
 def paper_files(p: dict) -> dict[str, str]:
-    """Output paths of a paper's files: language -> pdf path, plus 'bibtex'."""
+    """Map main PDFs, technical supplements and BibTeX to their published paths."""
     files = {l: f"{p['slug']}/{p['slug']}.{l}.pdf" for l in p["pdf"]}
+    for lang in p.get("supplement", {}):
+        files[f"supplement.{lang}"] = f"{p['slug']}/supplement.{lang}.pdf"
     if "bibtex" in p:
         files["bibtex"] = f"{p['slug']}/{p['slug']}.bib"
     return files
@@ -419,6 +439,12 @@ def pdf_links(path: str, p: dict, lang: str, langs: list[str], sizes: dict[str, 
                 f' <span class="size">{human_size(sizes[l])}</span>'
             )
     return items
+
+
+def aixiv_link(p):
+    record = esc(p["aixiv"])
+    fragment = "#verification" if p.get("aixiv_verification") else ""
+    return f'<a href="https://aixiv.online/abs/{record}{fragment}">aiXiv: {record}</a>'
 
 
 def last_update(p: dict) -> dt.date:
@@ -454,13 +480,15 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
         if abs_lang != lang
         else ""
     )
+    if note := p.get("abstract_note", {}).get(lang):
+        abs_note += f'<p class="note">{note}</p>'
     files = paper_files(p)
     links = [f'<dt>{t["code"]}</dt><dd><a href="{esc(p["repo"])}">{esc(p["repo"].removeprefix("https://"))}</a></dd>']
     if p.get("aixiv"):
-        links.append(
-            f'<dt>{t["aixiv"]}</dt><dd><a href="https://aixiv.online/abs/{esc(p["aixiv"])}">'
-            f'aiXiv: {esc(p["aixiv"])}</a></dd>'
-        )
+        links.append(f'<dt>{t["aixiv"]}</dt><dd>{aixiv_link(p)}</dd>')
+    if p.get("hexagon"):
+        record = esc(p["hexagon"])
+        links.append(f'<dt>Hexagon</dt><dd><a href="https://hexagonmath.org/{record}">{record}</a></dd>')
     if p.get("palomar"):
         links.append(f'<dt>{t["palomar"]}</dt><dd><a href="{esc(p["palomar"])}">{esc(p["palomar"])}</a></dd>')
     if "bibtex" in files:
@@ -479,6 +507,13 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
             license=f'<a href="{esc(p["license"]["url"])}">{esc(p["license"]["name"])}</a>'
         ) + "</p>"
     reads = "".join(f"<li>{x}</li>" for x in pdf_links(path, p, lang, langs, sizes))
+    for l in sorted(p.get("supplement", {}), key=lambda l: l != lang):
+        label = "技术补充" if lang == "zh" else "supplement"
+        key = f"supplement.{l}"
+        reads += (f'<li><a href="{rel(path, files[key])}" type="application/pdf">'
+                  f'{PDF_LANG_LABEL[lang][l]} {label} PDF</a> '
+                  f'<span class="size">{human_size(sizes[key])}</span></li>')
+    chart = iir_chart.render(lang) if p["slug"] == "iir" else ""
     history = (
         f'<section aria-labelledby="history"><h2 id="history">{t["history"]}</h2>'
         f'{history_list(p, lang, langs)}</section>\n'
@@ -495,6 +530,7 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
 <div class="abstract" lang="{T[abs_lang]['html_lang']}">
 {paragraphs(abstract)}
 </div>{abs_note}</section>
+{chart}
 <section aria-labelledby="links"><h2 id="links">{t['links']}</h2><dl>{''.join(links)}</dl>
 {version}{lic}</section>
 {history}</article>"""
@@ -508,6 +544,7 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
         cfg=cfg, lang=lang, path=path, title=f'{title} · {cfg["site"]["title"].get(lang, "")}',
         description=plain(abstract), main=main, alternates=alternates,
         extra_head="\n".join(meta) + "\n",
+        script=IIR_SCRIPT.read_text(encoding="utf-8") if chart else "",
     )
     return path, html_text
 
@@ -593,7 +630,10 @@ def render_index(cfg, lang, sizes_by_slug) -> tuple[str, str]:
         extras = pdf_links(path, p, lang, langs, sizes_by_slug[p["slug"]])
         extras.append(f'<a href="{esc(p["repo"])}">{t["code"]}</a>')
         if p.get("aixiv"):
-            extras.append(f'<a href="https://aixiv.online/abs/{esc(p["aixiv"])}">aiXiv: {esc(p["aixiv"])}</a>')
+            extras.append(aixiv_link(p))
+        if p.get("hexagon"):
+            record = esc(p["hexagon"])
+            extras.append(f'<a href="https://hexagonmath.org/{record}">Hexagon: {record}</a>')
         entries.append(
             f'<li><h2 lang="{T[tl]["html_lang"]}"><a href="{rel(path, target)}">{esc(title)}</a></h2>'
             f'<p class="meta">{", ".join(esc(a) for a in p["authors"])} · '
@@ -671,8 +711,9 @@ def build(cfg: dict, out: Path) -> None:
         sub = ROOT / p["submodule"]
         sizes: dict[str, int] = {}
         files = paper_files(p)
+        sources = paper_sources(p)
         for key, dest in files.items():
-            src = sub / (p["bibtex"] if key == "bibtex" else p["pdf"][key])
+            src = sub / sources[key]
             (out / dest).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, out / dest)
             sizes[key] = src.stat().st_size

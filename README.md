@@ -8,7 +8,7 @@ formalizations; this repository includes those repositories as git submodules un
 and builds a bilingual (English and Chinese) site that links the PDFs, the code, and the
 aiXiv and Palomar entries.
 
-The site is static HTML and CSS, without scripts, web fonts, cookies or analytics.
+The site uses no web fonts, cookies or analytics. The IIR detail pages use one local script for the interactive chart. The example and table remain readable without JavaScript.
 
 ## Editorial style
 
@@ -78,7 +78,7 @@ stated in their own repositories. © 2026 Bedrock Institute.
 
 首页为「研究选荐」。在 `selections.toml` 维护第三方成果，按首发日期 `date` 倒序展示，待核日期的条目排在末尾。RSS 按首次收录时间 `added` 排序，修订时保留原有的 `id` 和 `added`。读者可在 Blogtrottr 选择邮件频率。本所原论文目录移至「我们的研究」，已有论文和 PDF 地址不变。
 
-本仓库是 <https://papers.bedrock.institute> 的源码．Bedrock Institute 在这里发布论文．每篇论文有自己的公开仓库，含 PDF、TeX 源与形式化代码；本仓库把这些仓库作为 git 子模块放在 `repos/` 下，生成一个中英双语的静态站点，链接到 PDF、代码以及 aiXiv、Palomar 条目．站点只有 HTML 与 CSS，没有脚本、网络字体、cookie 或统计．
+本仓库是 <https://papers.bedrock.institute> 的源码．Bedrock Institute 在这里发布论文．每篇论文有自己的公开仓库，含 PDF、TeX 源与形式化代码；本仓库把这些仓库作为 git 子模块放在 `repos/` 下，生成一个中英双语的静态站点，链接到 PDF、代码以及 aiXiv、Palomar 条目．站点不使用网络字体、Cookie 或统计工具。仅 IIR 详情页使用本地脚本联动图表，关闭脚本后仍可阅读示例和矩阵。
 
 **本地构建：** 见上文「Build locally」的命令．
 

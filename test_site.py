@@ -1,5 +1,7 @@
 """Check routing and feed behavior without requiring the paper submodules."""
+import base64
 import datetime as dt
+import hashlib
 import re
 import subprocess
 import sys
@@ -11,6 +13,7 @@ from unittest.mock import patch
 from urllib.parse import quote_plus
 
 import build
+import iir_chart
 
 
 class SiteTest(unittest.TestCase):
@@ -24,7 +27,7 @@ class SiteTest(unittest.TestCase):
             root = Path(tmp)
             out = root / "site"
             for paper in self.cfg["paper"]:
-                for name in [*paper["pdf"].values(), paper.get("bibtex")]:
+                for name in build.paper_sources(paper).values():
                     if name:
                         file = root / paper["submodule"] / name
                         file.parent.mkdir(parents=True, exist_ok=True)
@@ -42,6 +45,30 @@ class SiteTest(unittest.TestCase):
             for prefix in ("", "zh/"):
                 home = (out / prefix / "index.html").read_text()
                 works = (out / prefix / "our-works/index.html").read_text()
+                dest = (out / prefix / "dest-inconsistency/index.html").read_text()
+                iir = (out / prefix / "iir/index.html").read_text()
+                for page in (works, dest):
+                    self.assertIn("https://hexagonmath.org/2611.00997v1", page)
+                    self.assertNotIn("<script>", page)
+                self.assertNotIn("2611.00997v1", iir)
+                for page in (works, iir):
+                    self.assertIn('href="https://hexagonmath.org/2612.13271"', page)
+                    self.assertIn('href="https://aixiv.online/abs/2612.13782#verification"', page)
+                self.assertIn('href="https://aixiv.online/abs/2611.03170"', dest)
+                abstract = iir.split('aria-labelledby="abstract">')[1].split("</section>")[0]
+                self.assertIn("Lean 源码" if prefix else "Lean sources", abstract)
+                self.assertIn('href="https://www.apache.org/licenses/LICENSE-2.0"', abstract)
+                self.assertIn('href="https://github.com/BedrockInstitute/IIR"', abstract)
+                self.assertEqual(iir.count('data-word="'), 56)
+                for control in ("height", "budget"):
+                    self.assertIn(f'</label> <output for="{control}">', iir)
+                    self.assertIn(f'<input id="{control}" type="range"', iir)
+                self.assertIn('id="powers">M<sup>2</sup>I</i>', iir)
+                script = iir.split("<script>")[1].split("</script>")[0]
+                digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+                self.assertIn(f"script-src 'sha256-{digest}'", iir)
+                for lang in ("en", "zh"):
+                    self.assertIn(f"supplement.{lang}.pdf", iir)
                 self.assertIn(quote_plus(base + "/" + prefix + "rss.xml"), home)
                 self.assertIn('type="application/rss+xml"', home)
                 feed = ET.parse(out / prefix / "rss.xml").findall("channel/item")
@@ -52,6 +79,21 @@ class SiteTest(unittest.TestCase):
                 for paper in self.cfg["paper"]:
                     self.assertIn("../" + paper["slug"] + "/", works)
                     self.assertTrue((out / prefix / paper["slug"] / "index.html").is_file())
+
+    def test_iir_spectrum(self):
+        expected = [
+            ["", "M", "M", "M", "M"],
+            ["II", "MI", "MM", "MM", "MM"],
+            ["III", "MII", "MMI", "MMM", "MMM"],
+            ["IIII", "MIII", "MMII", "MMMI", "MMMM"],
+        ]
+        for height, row in enumerate(expected, 2):
+            self.assertEqual([iir_chart.prefix(height, b) for b in range(5)], row)
+        for h in range(2, 9):
+            for b in range(8):
+                word = iir_chart.prefix(h, b)
+                self.assertEqual(word.count("M"), min(h - 1, b))
+                self.assertEqual(len(word), 0 if (h, b) == (2, 0) else h - 1)
 
     def test_mixed_spacing(self):
         files = {}
