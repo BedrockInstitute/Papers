@@ -75,7 +75,9 @@
 }
 .iir thead th[colspan] { padding: 1.5cqw 0 .9cqw; }
 .iir thead tr:last-child th { padding-bottom: .7cqw; }
-.iir th[rowspan] span { writing-mode: vertical-rl; transform: rotate(180deg); vertical-align: middle; white-space: nowrap; }
+.iir th[rowspan] span { writing-mode: vertical-rl; vertical-align: middle; white-space: nowrap; }
+.iir th[rowspan] span:lang(zh) { text-orientation: upright; }
+.iir th[rowspan] span:lang(en) { transform: rotate(180deg); }
 .iir tbody td { padding: .82cqw .7cqw; }
 .iir tfoot td { padding: 1.5cqw 0 2.2cqw; }
 .iir button {
