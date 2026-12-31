@@ -39,6 +39,7 @@ import iir_chart
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IIR_SCRIPT = ROOT / "iir.js"
+IIR_STYLE = ROOT / "iir.css"
 
 # Repositories that must never appear in the manifest or in .gitmodules.  The list is kept
 # out of this public repository: set PAPERS_PRIVATE_REPOS (comma-separated owner/name) in CI.
@@ -339,7 +340,7 @@ def human_size(n: int) -> str:
     return f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
 
 
-def page(*, cfg, lang, path, title, description, main, alternates, extra_head="", script=""):
+def page(*, cfg, lang, path, title, description, main, alternates, extra_head="", script="", style=""):
     site = cfg["site"]
     langs = site["languages"]
     t = T[lang]
@@ -368,6 +369,11 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
     )
     since, now = site.get("since", dt.date.today().year), dt.date.today().year
     year = f"{since}" if since >= now else f"{since}–{now}"
+    style_hash = ""
+    if style:
+        digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+        style_hash = f" 'sha256-{digest}'"
+        extra_head += f"<style>{style}</style>\n"
     policy = ""
     if script:
         digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
@@ -377,7 +383,7 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'{policy}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'{style_hash}; base-uri 'none'; form-action 'none'{policy}">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>{esc(title)}</title>
@@ -544,6 +550,7 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
         cfg=cfg, lang=lang, path=path, title=f'{title} · {cfg["site"]["title"].get(lang, "")}',
         description=plain(abstract), main=main, alternates=alternates,
         extra_head="\n".join(meta) + "\n",
+        style=IIR_STYLE.read_text(encoding="utf-8") if chart else "",
         script=IIR_SCRIPT.read_text(encoding="utf-8") if chart else "",
     )
     return path, html_text

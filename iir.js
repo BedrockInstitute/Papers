@@ -2,34 +2,26 @@
   const chart = document.querySelector(".iir");
   const height = chart.querySelector("#height");
   const budget = chart.querySelector("#budget");
-  const buttons = chart.querySelectorAll("button[data-word]");
+  const buttons = chart.querySelectorAll("button[data-h]");
   const chain = chart.querySelector("#prefix");
   const powers = chart.querySelector("#powers");
+
+  const words = chart.dataset.words.split(";").map(row => row.split(","));
 
   function update() {
     const h = height.value;
     const b = budget.value;
-    const current = chart.querySelector(`button[data-h="${h}"][data-b="${b}"]`);
-    chart.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
-    current.setAttribute("aria-pressed", "true");
-    const matrix = chart.querySelector(".matrix");
-    if (matrix.scrollWidth > matrix.clientWidth) {
-      const column = current.parentElement;
-      const rowHeader = column.parentElement.firstElementChild;
-      const left = column.getBoundingClientRect().left - rowHeader.getBoundingClientRect().right;
-      const right = column.getBoundingClientRect().right - matrix.getBoundingClientRect().right;
-      if (left < 0) matrix.scrollLeft += left - 4;
-      else if (right > 0) matrix.scrollLeft += right + 4;
-    }
+    const word = words[h - 2][b];
     for (const input of [height, budget]) {
       chart.querySelector(`output[for="${input.id}"]`).value = input.value;
     }
     chart.querySelector("#pair").textContent = h + ", " + b;
     powers.replaceChildren();
     chain.replaceChildren();
-    const word = current.dataset.word;
     for (const letter of word) {
-      const token = chart.querySelector(".legend ." + letter).cloneNode(true);
+      const token = document.createElement("b");
+      token.className = "domain " + letter;
+      token.textContent = letter;
       chain.append(token, " ∈ ");
     }
     for (const run of word.match(/M+|I+/g) || []) {

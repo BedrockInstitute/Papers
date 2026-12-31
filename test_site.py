@@ -59,7 +59,16 @@ class SiteTest(unittest.TestCase):
                 self.assertIn("Lean 源码" if prefix else "Lean sources", abstract)
                 self.assertIn('href="https://www.apache.org/licenses/LICENSE-2.0"', abstract)
                 self.assertIn('href="https://github.com/BedrockInstitute/IIR"', abstract)
-                self.assertEqual(iir.count('data-word="'), 56)
+                self.assertEqual(iir.count('<button type="button"'), 20)
+                self.assertIn('<th scope="col">≥4</th>', iir)
+                self.assertIn('<span>2</span> <span>5</span> <span>8</span>', iir)
+                self.assertNotIn('class="bounds"', iir)
+                words = iir.split('data-words="')[1].split('"')[0].split(";")
+                self.assertEqual([row.split(",") for row in words],
+                                 [[iir_chart.prefix(h, b) for b in range(8)] for h in range(2, 9)])
+                style = iir.split("<style>")[1].split("</style>")[0]
+                style_id = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+                self.assertIn(f"style-src 'self' 'sha256-{style_id}'", iir)
                 for control in ("height", "budget"):
                     self.assertIn(f'</label> <output for="{control}">', iir)
                     self.assertIn(f'<input id="{control}" type="range"', iir)
