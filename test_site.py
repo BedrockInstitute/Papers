@@ -40,6 +40,7 @@ class SiteTest(unittest.TestCase):
                 footer = page.read_text().split("<footer>")[1].split("</footer>")[0]
                 zh = page.relative_to(out).parts[0] == "zh"
                 self.assertIn("个人信息" if zh else "personal information", footer)
+                self.assertIn("© 2027 Bedrock Institute", footer)
                 for text in ("Blogtrottr", "CC BY-NC-SA 4.0", "Apache-2.0", self.cfg["site"]["source"]):
                     self.assertIn(text, footer)
             for prefix in ("", "zh/"):
@@ -60,6 +61,11 @@ class SiteTest(unittest.TestCase):
                     lang = "zh-Hans" if prefix else "en"
                     self.assertIn(f'hreflang="{lang}"', group.split("</li>")[0])
                     self.assertIn('aria-current="location"', page)
+                split = '证明论强度：</span><span class="subtitle">按宇宙层级'
+                self.assertIn(split, iir)
+                if prefix:
+                    self.assertIn(split, works)
+                    self.assertIn("证明论强度：按宇宙层级", iir.split("</head>")[0])
                 self.assertNotIn("2611.00997v1", iir)
                 for page in (works, iir):
                     self.assertIn('href="https://hexagonmath.org/2612.13271"', page)
@@ -113,6 +119,23 @@ class SiteTest(unittest.TestCase):
                 word = iir_chart.prefix(h, b)
                 self.assertEqual(word.count("M"), min(h - 1, b))
                 self.assertEqual(len(word), 0 if (h, b) == (2, 0) else h - 1)
+
+    def test_long_catalog(self):
+        files = {}
+        for n in range(65):
+            self.items.append(dict(self.items[0], id=f"result-{n}", date=dt.date(2019 + n % 5, 6, 1)))
+        for lang, prefix in (("zh", "zh/"), ("en", "")):
+            build.render_selections(self.cfg, lang, files.__setitem__)
+            page = files[prefix + "index.html"]
+            self.assertIn('class="filters" hidden', page)
+            self.assertIn('<option value="2019">2019</option>', page)
+            self.assertLess(page.index('value="2023"'), page.index('value="2019"'))
+            self.assertEqual(page.count('<li id="'), len(self.items))
+            self.assertIn('id="result-64"', page)
+            self.assertEqual(len(ET.fromstring(files[prefix + "rss.xml"]).findall("channel/item")), len(self.items))
+            script = page.split("<script>")[1].split("</script>")[0]
+            digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+            self.assertIn(f"script-src 'sha256-{digest}'", page)
 
     def test_mixed_spacing(self):
         files = {}

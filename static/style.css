@@ -84,13 +84,9 @@ h2 { font-size: 1.25rem; margin: 2.25rem 0 0.75rem; }
 
 .tagline { color: var(--muted); margin-top: 0; }
 
-ol.papers { list-style: none; padding: 0; margin: 2rem 0 0; }
-ol.papers li { padding: 1.25rem 0; border-top: 1px solid var(--rule); }
-ol.papers li:last-child { border-bottom: 1px solid var(--rule); }
-ol.papers h2 { margin: 0 0 0.35rem; font-size: 1.35rem; }
-ol.papers h2 a { color: var(--fg); text-decoration: none; }
-ol.papers h2 a:hover { color: var(--link); }
-.meta { margin: 0.2rem 0; font-size: 0.95rem; color: var(--muted); }
+/* Wrap the translated title at its subtitle boundary, even in the alternate title. */
+.main-title, .subtitle { display: block; text-wrap: balance; }
+.paper > h1:lang(zh):has(.subtitle) { font-size: clamp(1.125rem, 5.95vw, 2.125rem); }
 
 /* Publication list */
 .works, .downloads, .history { list-style: none; margin: 0; padding: 0; }
@@ -211,13 +207,62 @@ footer .credits {
   font-size: 0.9rem;
 }
 
-.review-note, .subscriptions p { color: var(--muted); font-size: .9rem; }
-.review-note { border-left: 2px solid var(--rule); padding-left: 1rem; }
-.subscriptions { margin: 1.5rem 0; }
-.subscriptions a { display: inline-block; margin-right: 1.4rem; font-weight: 500; }
-.subscriptions p { margin: .35rem 0 0; }
-.selections { overflow-wrap: anywhere; }
-.selections time { font-variant-numeric: tabular-nums; }
+/* Selections */
+.selection-intro > p { margin: .75rem 0; line-height: 1.7; }
+.selection-intro .review-note {
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--rule);
+  color: var(--muted);
+  font-size: .9375rem;
+}
+.subscriptions { margin: 1.25rem 0 2rem; font-size: .9375rem; }
+.subscriptions a { display: inline-block; padding-block: .25rem; margin-right: 1.125rem; font-weight: 550; }
+.subscriptions p { margin: .25rem 0 0; font-size: .875rem; color: var(--muted); }
+#catalog { scroll-margin-top: 1rem; }
+.list-status, .list-end, .filters:not([hidden]) {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .5rem 1rem; flex-wrap: wrap;
+}
+.list-status { font-size: .875rem; color: var(--muted); padding-bottom: .75rem; }
+.list-status [role=status] { font-weight: 550; color: var(--fg); }
+.selections { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.selections li:not([hidden]) {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: .375rem 1.5rem;
+  padding: 1.375rem 0;
+  border-top: 1px solid var(--rule);
+  scroll-margin-top: 1rem;
+}
+.selections li:target { background: var(--panel); }
+.selection-date { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.selection-date small { display: block; font-size: .8125rem; }
+.selections h2 { margin: 0; font-size: clamp(1.2rem, 2.6vw, 1.375rem); line-height: 1.35; text-wrap: pretty; }
+.selections h2 a { color: inherit; text-decoration: none; }
+.selections h2 a:hover { text-decoration: underline; text-decoration-thickness: 1px; color: var(--link); }
+.selection-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem 1rem; margin: .45rem 0 0; color: var(--muted); font-size: .875rem; }
+.selection-meta > span:first-child { color: var(--fg); font-size: .9375rem; }
+.selection-meta > span + span { display: flex; gap: .25rem .875rem; flex-wrap: wrap; }
+.filters { margin-bottom: 1rem; }
+#catalog :is(input, select, button) {
+  font: inherit; font-size: .9375rem; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--rule); border-radius: .5rem;
+  padding: .5rem .75rem; min-height: 2.75rem;
+}
+#catalog input { flex: 1 1 14rem; min-width: 0; }
+#catalog button { color: var(--link); cursor: pointer; }
+#catalog button:hover { background: var(--panel); }
+#catalog :is(input, select, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.list-end { padding-top: 1rem; border-top: 1px solid var(--rule); font-size: .875rem; }
+.list-end a { margin-left: auto; }
+@media (max-width: 38rem) {
+  .selections li:not([hidden]) { grid-template-columns: minmax(0, 1fr); padding-block: 1.125rem; }
+  .selection-date small { display: inline; margin-inline-start: .5rem; }
+  .selection-meta { flex-direction: column; gap: .125rem; }
+  #catalog input { flex-basis: 100%; }
+  .filters select { flex: 1; }
+}
 @media (max-width: 46rem) {
   header.top { padding-block: 1rem .75rem; gap: .5rem; }
   nav { width: 100%; gap: .25rem 1rem; font-size: .9rem; }

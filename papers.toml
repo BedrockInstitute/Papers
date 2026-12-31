@@ -38,7 +38,7 @@
 base_url = "https://papers.bedrock.institute"
 languages = ["en", "zh"]          # the first one is served at /, the others at /<lang>/
 publisher = "Bedrock Institute"
-since = 2026                      # first year in the copyright line
+copyright_year = 2027
 source = "https://github.com/BedrockInstitute/Papers"
 textbook = "https://textbook.bedrock.institute"
 

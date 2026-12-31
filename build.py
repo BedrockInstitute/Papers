@@ -38,6 +38,7 @@ import iir_chart
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
+SELECTION_SCRIPT = ROOT / "selections.js"
 IIR_SCRIPT = ROOT / "iir.js"
 IIR_STYLE = ROOT / "iir.css"
 STYLE_REV = hashlib.sha256((STATIC / "style.css").read_bytes()).hexdigest()[:12]
@@ -370,8 +371,7 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
     footer_src = (
         f' <a href="{esc(site["source"])}">{t["source"]}</a>' if site.get("source") else ""
     )
-    since, now = site.get("since", dt.date.today().year), dt.date.today().year
-    year = f"{since}" if since >= now else f"{since}–{now}"
+    year = site["copyright_year"]
     style_hash = ""
     if style:
         digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
@@ -487,6 +487,14 @@ def history_list(p: dict, lang: str, langs: list[str]) -> str:
     return f'<ul class="history">{"".join(out)}</ul>'
 
 
+def display_title(title, lang):
+    """Keep the bibliographic title intact while breaking at the Chinese subtitle."""
+    if lang != "zh" or "：" not in title:
+        return esc(title)
+    main, subtitle = title.split("：", 1)
+    return f'<span class="main-title">{esc(main)}：</span><span class="subtitle">{esc(subtitle)}</span>'
+
+
 def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
     langs = cfg["site"]["languages"]
     t = T[lang]
@@ -495,7 +503,7 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
     title, title_lang = pick(p["title"], lang, langs)
     abstract, abs_lang = pick(p["abstract"], lang, langs)
     other_titles = "".join(
-        f'<p class="alt-title" lang="{T[l]["html_lang"]}">{esc(v)}</p>'
+        f'<p class="alt-title" lang="{T[l]["html_lang"]}">{display_title(v, l)}</p>'
         for l, v in p["title"].items()
         if l != title_lang
     )
@@ -539,7 +547,7 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
     )
     authors = ", ".join(esc(a) for a in p["authors"])
     main = f"""<article class="paper">
-<h1 lang="{T[title_lang]['html_lang']}">{esc(title)}</h1>
+<h1 lang="{T[title_lang]['html_lang']}">{display_title(title, title_lang)}</h1>
 {other_titles}
 <p class="authors">{authors} <time datetime="{p['date'].isoformat()}">{fmt_date(p['date'], lang)}</time></p>
 <section class="read" aria-labelledby="read"><h2 id="read">{t['read']}</h2>{reads}</section>
@@ -588,31 +596,60 @@ def render_selections(cfg, lang, write):
         return f'{copy["approx"]} {date}' if s.get("manuscript_date") else date
 
     rows = []
+    years = set()
     for s in entries:
         date = esc(date_label(s))
+        year = ""
         if "date" in s:
-            date = f'<time datetime="{s["date"]}">{date}</time>'
+            year = str(s["date"].year)
+            years.add(year)
+            qualifier = f'<small>{esc(copy["approx"])}</small>' if s.get("manuscript_date") else ""
+            date = f'<time datetime="{s["date"]}">{s["date"]}</time>{qualifier}'
         kind = esc(copy[s["kind"]])
         if "lean" in s:
             kind = f'<a href="{esc(s["lean"])}">{kind}</a>'
         if "proof" in s:
-            kind += f' · <a href="{esc(s["proof"])}">{esc(copy["proof"])}</a>'
+            kind += f' <a href="{esc(s["proof"])}">{esc(copy["proof"])}</a>'
         rows.append(
-            f'<li id="{s["id"]}"><h2 lang="en"><a href="{esc(s["url"])}">{esc(s["title"])}</a></h2>'
-            f'<p class="meta">{esc(s["author"])} · {date} · {kind}</p></li>'
+            f'<li id="{s["id"]}" data-year="{year}"><div class="selection-date">{date}</div>'
+            f'<div><h2 lang="en"><a href="{esc(s["url"])}">{esc(s["title"])}</a></h2>'
+            f'<p class="selection-meta"><span>{esc(s["author"])}</span> <span>{kind}</span></p></div></li>'
         )
-    main = f"""<h1>{T[lang]["selections"]}</h1>
+    controls = bottom = script = ""
+    count = copy["count"].format(n=len(rows))
+    if len(rows) > 12:
+        script = SELECTION_SCRIPT.read_text(encoding="utf-8")
+        options = "".join(f'<option value="{y}">{y}</option>' for y in sorted(years, reverse=True))
+        year_filter = (
+            f'<select aria-label="{copy["year"]}"><option value="">{copy["year"]}</option>{options}</select>'
+            if len(years) > 1 else ""
+        )
+        controls = f"""<div class="filters" hidden>
+<input type="search" aria-label="{copy['search']}" placeholder="{copy['search']}" autocomplete="off">
+{year_filter}
+<button type="button" id="reset-filter">{copy['reset']}</button>
+</div>"""
+        bottom = f"""<div class="list-end">
+<button type="button" id="more" hidden>{copy['more']}</button>
+<a href="#catalog">{copy['top']} ↑</a></div>"""
+    main = f"""<header class="selection-intro">
+<h1>{T[lang]["selections"]}</h1>
 <p>{esc(copy["intro"])}</p>
 <p class="review-note">{esc(copy["notice"])}</p>
 <div class="subscriptions">
 <a href="{esc(email)}">{esc(copy["email"])}</a>
 <a href="rss.xml" type="application/rss+xml">{esc(copy["rss"])}</a>
 <p>{esc(copy["hint"])}</p>
-</div>
-<ol class="papers selections">{''.join(rows)}</ol>"""
+</div></header>
+<div id="catalog" tabindex="-1">
+{controls}
+<div class="list-status"><span role="status" data-count="{copy['count']}" data-empty="{copy['empty']}">{count}</span>
+<span>{copy['order']}</span></div>
+<ol class="selections" reversed>{''.join(rows)}</ol>
+{bottom}</div>"""
     write(path, page(
         cfg=cfg, lang=lang, path=path, title=title, description=copy["intro"], main=main,
-        alternates=paths, extra_head=f'<link rel="alternate" type="application/rss+xml" '
+        alternates=paths, script=script, extra_head=f'<link rel="alternate" type="application/rss+xml" '
         f'title="{esc(title)}" href="rss.xml">\n',
     ))
 
@@ -661,7 +698,7 @@ def render_index(cfg, lang, sizes_by_slug) -> tuple[str, str]:
         entries.append(
             f'<li class="work"><div class="dates">{published}{updated}</div>'
             f'<div class="work-body"><h2 lang="{T[tl]["html_lang"]}">'
-            f'<a href="{rel(path, target)}">{esc(title)}</a></h2>'
+            f'<a href="{rel(path, target)}">{display_title(title, tl)}</a></h2>'
             f'<p class="byline">{", ".join(esc(a) for a in p["authors"])}</p>'
             f'{downloads}<div class="records">{" ".join(extras)}</div></div></li>'
         )
