@@ -9,15 +9,15 @@
 .iir section {
   background: #1c1c1c;
   border: 1px solid #393939;
-  border-radius: clamp(12px, 2.1cqw, 16px);
-  padding: clamp(12px, 2.1cqw, 16px);
+  border-radius: 14px;
+  padding: clamp(14px, 3cqw, 20px);
 }
-.iir h2 { margin: 0; font: 600 clamp(15px, 2.05cqw, 17px)/1.6 system-ui, "PingFang SC", sans-serif; }
-.iir p { margin: 0; color: #ccc; font-size: 13px; }
+.iir h2 { margin: 0; font: 600 1.0625rem/1.45 var(--sans); }
+.iir p { margin: 0; color: #ccc; font-size: .875rem; line-height: 1.6; }
 .iir .sliders { padding: 16px 0 20px; margin-bottom: 20px; border-bottom: 1px solid #404040; }
 .iir .sliders div { display: flex; align-items: center; justify-content: space-between; }
 .iir label { color: #ccc; font-weight: 500; }
-.iir output { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.iir output { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .iir input[type=range] {
   display: block;
   appearance: none;
@@ -47,13 +47,13 @@
 .iir .domain {
   display: inline-grid; place-items: center; vertical-align: middle;
   width: 32px; height: 32px; border-radius: 8px;
-  color: #eee; font: 600 18px/1 system-ui, sans-serif;
+  color: #eee; font: 600 1rem/1 var(--sans);
 }
 .iir .M { background: #bc7759; }
 .iir .I { background: #467bb2; }
 .iir .A { background: #428e79; }
 .iir .equation {
-  margin: 25px 0 16px;
+  margin: 20px 0 12px;
   text-align: center;
   font: clamp(16px, 2.6cqw, 20px)/1.2 "STIX Two Math", "Cambria Math", "Times New Roman", serif;
 }
@@ -61,30 +61,34 @@
 .iir .union { display: inline-grid; vertical-align: middle; font-size: 1.45em; line-height: 1; }
 .iir .union small { font-size: .44em; }
 .iir .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
-.iir .legend li { border-radius: 12px; padding: 1px 7px; font-size: 12px; font-weight: 500; }
+.iir .legend li { border-radius: 12px; padding: 1px 7px; font-size: .8125rem; font-weight: 500; }
 .iir .legend .M { color: #ff803e; background: #402a20; }
 .iir .legend .I { color: #46aaff; background: #192c40; }
 .iir .legend .A { color: #1ccd65; background: #193423; }
 .iir .matrix { margin-top: 20px; }
-.iir table { width: 100%; border-spacing: 0; table-layout: fixed; color: inherit; font-size: clamp(14px, 3.35cqw, 26px); }
+.iir table {
+  width: 100%; max-width: 34rem; margin: 1rem auto;
+  border-spacing: 0; table-layout: fixed; color: inherit;
+  font-size: .9375rem; font-variant-numeric: tabular-nums;
+}
 .iir .axis { width: 10%; }
 .iir .row-number { width: 7%; }
 .iir td, .iir th { padding: 0; text-align: center; font-weight: 500; }
 .iir thead th[colspan], .iir tfoot td[colspan="5"], .iir th[rowspan] {
-  font-size: clamp(13px, 2.8cqw, 22px); font-weight: 500;
+  font-size: .875rem; font-weight: 500; color: #ddd;
 }
-.iir thead th[colspan] { padding: 1.5cqw 0 .9cqw; }
-.iir thead tr:last-child th { padding-bottom: .7cqw; }
+.iir thead th[colspan] { padding: 0 0 .375rem; }
+.iir thead tr:last-child th { padding-bottom: .375rem; }
 .iir th[rowspan] span { writing-mode: vertical-rl; vertical-align: middle; white-space: nowrap; }
 .iir th[rowspan] span:lang(zh) { text-orientation: upright; }
 .iir th[rowspan] span:lang(en) { transform: rotate(180deg); }
-.iir tbody td { padding: .82cqw .7cqw; }
-.iir tfoot td { padding: 1.5cqw 0 2.2cqw; }
+.iir tbody td { padding: 4px; }
+.iir tfoot td { padding: .75rem 0 0; }
 .iir button {
-  appearance: none; display: block; width: 100%; aspect-ratio: 1.28;
-  min-height: 36px; padding: 0; border: none; border-radius: clamp(5px, 1.4cqw, 11px);
+  appearance: none; display: block; width: 100%;
+  min-height: 2.75rem; padding: .5rem 0; border: none; border-radius: 7px;
   background: var(--cell); color: inherit; opacity: 1;
-  font: 500 clamp(10px, 3cqw, 24px)/1 system-ui, sans-serif;
+  font: 500 .9375rem/1.25 var(--sans);
 }
 .iir button:enabled { cursor: pointer; }
 .iir button:enabled:hover { box-shadow: inset 0 0 0 1px #ffffff80; }
@@ -101,7 +105,11 @@
 @container (max-width: 440px) {
   .iir .domain { width: 25px; height: 25px; font-size: 15px; border-radius: 6px; }
   .iir .chain { font-size: 12px; }
-  .iir button { font-size: 2.9cqw; }
+  .iir table { font-size: .8125rem; }
+  .iir .axis { width: 8%; }
+  .iir tbody td { padding: 2px; }
+  .iir button { font-size: clamp(.6875rem, 3.6cqw, .875rem); letter-spacing: -.025em; }
+  .iir tfoot td[colspan="5"] { font-size: .8125rem; }
   .iir .legend { gap: 4px; }
-  .iir .legend li { font-size: 11px; padding: 2px 5px; }
+  .iir .legend li { font-size: .75rem; padding: 2px 5px; }
 }

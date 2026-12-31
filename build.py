@@ -40,6 +40,7 @@ ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 IIR_SCRIPT = ROOT / "iir.js"
 IIR_STYLE = ROOT / "iir.css"
+STYLE_REV = hashlib.sha256((STATIC / "style.css").read_bytes()).hexdigest()[:12]
 
 # Repositories that must never appear in the manifest or in .gitmodules.  The list is kept
 # out of this public repository: set PAPERS_PRIVATE_REPOS (comma-separated owner/name) in CI.
@@ -361,6 +362,8 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
     nav = []
     for label, target in (("selections", home), ("papers", page_path(lang, langs, "our-works/"))):
         current = ' aria-current="page"' if path == target else ""
+        if label == "papers" and path not in (home, target):
+            current = ' aria-current="location"'
         nav.append(f'<a href="{rel(path, target)}"{current}>{t[label]}</a>')
     if site.get("textbook"):
         nav.append(f'<a href="{esc(site["textbook"])}">{t["textbook"]}</a>')
@@ -391,7 +394,7 @@ def page(*, cfg, lang, path, title, description, main, alternates, extra_head=""
 <link rel="canonical" href="{base}/{url_of(path)}">
 {head_alt}
 <link rel="icon" href="{rel(path, "favicon.svg")}" type="image/svg+xml">
-<link rel="stylesheet" href="{rel(path, "style.css")}">
+<link rel="stylesheet" href="{rel(path, "style.css")}?v={STYLE_REV}">
 {extra_head}</head>
 <body>
 <header class="top">
@@ -434,17 +437,32 @@ def paper_files(p: dict) -> dict[str, str]:
     return files
 
 
-def pdf_links(path: str, p: dict, lang: str, langs: list[str], sizes: dict[str, int]) -> str:
+def pdf_links(path: str, p: dict, lang: str, langs: list[str], sizes: dict[str, int],
+              *, supplements: bool = False) -> str:
+    """Keep the page language in the first column of each document row."""
     files = paper_files(p)
     items = []
-    for l in sorted(langs, key=lambda x: x != lang):  # the page's own language first
-        if l in p["pdf"]:
-            label = f'{PDF_LANG_LABEL[lang][l]} {T[lang]["pdf"]}'
+    groups = ("pdf", "supplement") if supplements else ("pdf",)
+    ordered = sorted(langs, key=lambda l: l != lang)
+    for group in groups:
+        for l in ordered:
+            if l not in p.get(group, {}):
+                continue
+            key = l if group == "pdf" else f"supplement.{l}"
+            label = PDF_LANG_LABEL[lang][l]
+            if group == "supplement":
+                label += "技术补充" if lang == "zh" else " supplement"
+            elif supplements and p.get("supplement"):
+                label += "主文" if lang == "zh" else " paper"
             items.append(
-                f'<a href="{rel(path, files[l])}" type="application/pdf">{label}</a>'
-                f' <span class="size">{human_size(sizes[l])}</span>'
+                f'<li><a href="{rel(path, files[key])}" type="application/pdf" hreflang="{T[l]["html_lang"]}">'
+                '<svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" '
+                'stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">'
+                '<path d="M4 2h8l4 4v12H4z M12 2v5h4 M7 10h6 M7 13h4"/></svg>'
+                f'<span>{label} PDF</span> <span class="size">{human_size(sizes[key])}</span>'
+                '</a></li>'
             )
-    return items
+    return f'<ul class="downloads">{"".join(items)}</ul>'
 
 
 def aixiv_link(p):
@@ -512,13 +530,7 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
         lic = '<p class="note">' + t["license"].format(
             license=f'<a href="{esc(p["license"]["url"])}">{esc(p["license"]["name"])}</a>'
         ) + "</p>"
-    reads = "".join(f"<li>{x}</li>" for x in pdf_links(path, p, lang, langs, sizes))
-    for l in sorted(p.get("supplement", {}), key=lambda l: l != lang):
-        label = "技术补充" if lang == "zh" else "supplement"
-        key = f"supplement.{l}"
-        reads += (f'<li><a href="{rel(path, files[key])}" type="application/pdf">'
-                  f'{PDF_LANG_LABEL[lang][l]} {label} PDF</a> '
-                  f'<span class="size">{human_size(sizes[key])}</span></li>')
+    reads = pdf_links(path, p, lang, langs, sizes, supplements=True)
     chart = iir_chart.render(lang) if p["slug"] == "iir" else ""
     history = (
         f'<section aria-labelledby="history"><h2 id="history">{t["history"]}</h2>'
@@ -527,11 +539,10 @@ def render_paper(cfg, p, lang, sizes, commit) -> tuple[str, str]:
     )
     authors = ", ".join(esc(a) for a in p["authors"])
     main = f"""<article class="paper">
-<p class="kicker"><time datetime="{p['date'].isoformat()}">{fmt_date(p['date'], lang)}</time></p>
 <h1 lang="{T[title_lang]['html_lang']}">{esc(title)}</h1>
 {other_titles}
-<p class="authors">{authors}</p>
-<section class="read" aria-labelledby="read"><h2 id="read">{t['read']}</h2><ul>{reads}</ul></section>
+<p class="authors">{authors} <time datetime="{p['date'].isoformat()}">{fmt_date(p['date'], lang)}</time></p>
+<section class="read" aria-labelledby="read"><h2 id="read">{t['read']}</h2>{reads}</section>
 <section aria-labelledby="abstract"><h2 id="abstract">{t['abstract']}</h2>
 <div class="abstract" lang="{T[abs_lang]['html_lang']}">
 {paragraphs(abstract)}
@@ -634,27 +645,30 @@ def render_index(cfg, lang, sizes_by_slug) -> tuple[str, str]:
     for p in sorted(cfg["paper"], key=lambda x: (last_update(x), x["date"]), reverse=True):
         title, tl = pick(p["title"], lang, langs)
         target = page_path(lang, langs, f"{p['slug']}/")
-        extras = pdf_links(path, p, lang, langs, sizes_by_slug[p["slug"]])
-        extras.append(f'<a href="{esc(p["repo"])}">{t["code"]}</a>')
+        downloads = pdf_links(path, p, lang, langs, sizes_by_slug[p["slug"]])
+        extras = [f'<a href="{esc(p["repo"])}">{t["code"]}</a>']
         if p.get("aixiv"):
             extras.append(aixiv_link(p))
         if p.get("hexagon"):
             record = esc(p["hexagon"])
             extras.append(f'<a href="https://hexagonmath.org/{record}">Hexagon: {record}</a>')
+        published = f'<time datetime="{p["date"]}">{fmt_date(p["date"], lang)}</time>'
+        updated = ""
+        latest = last_update(p)
+        if latest > p["date"]:
+            stamp = f'<time datetime="{latest}">{fmt_date(latest, lang)}</time>'
+            updated = f'<span class="updated">{t["updated"].format(date=stamp)}</span>'
         entries.append(
-            f'<li><h2 lang="{T[tl]["html_lang"]}"><a href="{rel(path, target)}">{esc(title)}</a></h2>'
-            f'<p class="meta">{", ".join(esc(a) for a in p["authors"])} · '
-            f'<time datetime="{p["date"].isoformat()}">{fmt_date(p["date"], lang)}</time>'
-            + (f' · <span class="updated">' + t["updated"].format(
-                date=f'<time datetime="{last_update(p).isoformat()}">{fmt_date(last_update(p), lang)}</time>'
-            ) + '</span>' if last_update(p) > p["date"] else "")
-            + '</p>'
-            f'<p class="files">{" · ".join(extras)}</p></li>'
+            f'<li class="work"><div class="dates">{published}{updated}</div>'
+            f'<div class="work-body"><h2 lang="{T[tl]["html_lang"]}">'
+            f'<a href="{rel(path, target)}">{esc(title)}</a></h2>'
+            f'<p class="byline">{", ".join(esc(a) for a in p["authors"])}</p>'
+            f'{downloads}<div class="records">{" ".join(extras)}</div></div></li>'
         )
     tagline = site.get("tagline", {}).get(lang, "")
     main = f"""<h1>{t['papers']}</h1>
 <p class="tagline">{esc(tagline)}</p>
-<ol class="papers" reversed>{''.join(entries)}</ol>"""
+<ol class="works" reversed>{''.join(entries)}</ol>"""
     return path, page(
         cfg=cfg, lang=lang, path=path, title=f'{t["papers"]} · {site["publisher"]}',
         description=tagline, main=main, alternates=alternates,

@@ -50,6 +50,16 @@ class SiteTest(unittest.TestCase):
                 for page in (works, dest):
                     self.assertIn("https://hexagonmath.org/2611.00997v1", page)
                     self.assertNotIn("<script>", page)
+                self.assertEqual(works.count('class="work"'), len(self.cfg["paper"]))
+                self.assertEqual(works.count('class="records"'), len(self.cfg["paper"]))
+                for page, count in ((iir, 4), (dest, 2)):
+                    group = page.split('<ul class="downloads">')[1].split("</ul>")[0]
+                    self.assertEqual(group.count('<span class="size">'), count)
+                    self.assertEqual(group.count('type="application/pdf"'), count)
+                    self.assertEqual(group.count('</span></a></li>'), count)
+                    lang = "zh-Hans" if prefix else "en"
+                    self.assertIn(f'hreflang="{lang}"', group.split("</li>")[0])
+                    self.assertIn('aria-current="location"', page)
                 self.assertNotIn("2611.00997v1", iir)
                 for page in (works, iir):
                     self.assertIn('href="https://hexagonmath.org/2612.13271"', page)

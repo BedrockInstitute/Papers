@@ -109,7 +109,8 @@ def main() -> int:
             if page.name == "404.html" and url.startswith("/") and not base:
                 continue
             checked += 1
-            target = resolve(root, page, url) if url else page
+            local_path = urlsplit(url).path
+            target = resolve(root, page, local_path) if local_path else page
             rel = page.relative_to(root)
             if not str(target).startswith(str(root)):
                 errors.append(f"{rel}: {link} leaves the site")
